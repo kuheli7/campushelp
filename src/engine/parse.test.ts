@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PLACES } from './campus'
 import { parseRequest } from './parse'
 
 const injury = { kind: 'help', urgent: true, stepFree: true }
@@ -24,6 +25,55 @@ const cases = [
 ]
 
 describe('reading student requests', () => {
+  it.each(PLACES)('reads $name in either direction', ({ id, name }) => {
+    const other = id === 'library' ? 'Block B' : 'the library'
+    expect(parseRequest(`Walk me from ${other} to the ${name} by 11.`, 615).to).toBe(id)
+    expect(parseRequest(`Walk me from the ${name} to ${other} by 11.`, 615).from).toBe(id)
+  })
+
+  it('distinguishes a broken strap from a broken bone', () => {
+    expect(parseRequest('My backpack strap broke. Please carry my bag to class by 10:40.', 615)).toMatchObject({ urgent: false, by: 640 })
+    for (const text of ['I broke my left wrist', 'My foot is broken', 'My arm broke', 'I broke a finger']) {
+      expect(parseRequest(text, 615)).toMatchObject(injury)
+    }
+    expect(parseRequest('My broken backpack strap hurts my hand', 615).urgent).toBe(true)
+    expect(parseRequest('My bag broke in my hand', 615).urgent).toBe(false)
+  })
+
+  it.each(["I'm not hurt", 'I am not injured', 'No injury'])('respects “%s”', (text) => {
+    expect(parseRequest(`${text}. Walk me to Block C by 10:45.`, 615)).toMatchObject({ urgent: false, by: 645 })
+    expect(parseRequest(`${text}, but I feel sick`, 615).urgent).toBe(true)
+  })
+
+  it.each(['No men please', 'female volunteer', 'a girl', 'only women'])('honours “%s” for a walk', (text) => {
+    expect(parseRequest(`Walk me from Block B to Block C by 11. ${text}.`, 615).womenOnly).toBe(true)
+  })
+
+  it('separates coaching starts from deadlines', () => {
+    const draft = parseRequest('Explain recursion at 2pm.', 615)
+    expect(draft).toMatchObject({ kind: 'coaching', startAt: 840 })
+    expect(draft.by).toBeUndefined()
+    expect(parseRequest('Explain recursion by 2pm.', 615).by).toBe(840)
+  })
+
+  it('flags a session too long for the deadline', () => {
+    expect(parseRequest('Explain recursion by 10:30.', 615)).toMatchObject({ by: 630, tooSoon: true })
+    expect(parseRequest('Explain recursion by 10:46.', 615)).toMatchObject({ tooSoon: false })
+  })
+
+  it('keeps unknown notes topics for the shelf', () => {
+    expect(parseRequest('Notes on machine learning.', 615)).toMatchObject({ kind: 'notes', notesQuery: 'machine learning' })
+  })
+
+  it.each(['Carry me to Block C', 'Can someone lift me'])('flags “%s” for a safe alternative', (text) => {
+    expect(parseRequest(text, 615)).toMatchObject({ carryPerson: true })
+    expect(parseRequest('Carry my bag to Block C', 615)).toMatchObject({ carryPerson: false })
+  })
+
+  it('allows someone to carry her bag', () => {
+    expect(parseRequest('Can you carry her bag to the library?', 615).carryPerson).toBe(false)
+  })
+
   it.each(cases)('$text', ({ text, expected }) => {
     expect(parseRequest(text, 615)).toMatchObject(expected)
   })

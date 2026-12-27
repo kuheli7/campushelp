@@ -6,6 +6,19 @@ type Fit = { origin: PlaceId; prevEnd: number; prevLabel: string; next: PlaceId;
 type Slot = { from: PlaceId; to: PlaceId; start: number; end: number }
 type FitOptions = { stepFree: boolean; assisted: boolean }
 
+/** The same break plan drives both the moving students and the cost of a new booking. */
+export function gapPlan(p: Person, prev: Pick<Busy, 'end' | 'endPlace' | 'kind'>, next: Pick<Busy, 'start' | 'place'>, routes: Routes) {
+  const own = { stepFree: p.stepFree }
+  const seat = seatAt(p, prev.end)
+  const direct = routes.minutes(prev.endPlace, next.place, own)
+  const toSeat = routes.minutes(prev.endPlace, seat, own)
+  const onward = routes.minutes(seat, next.place, own)
+  // After helping, stay nearby unless there's a long break.
+  const gap = next.start - prev.end
+  const viaSeat = (prev.kind !== 'job' || gap > 45) && toSeat + onward <= gap
+  return { seat, toSeat, onward, direct, viaSeat, minutes: viaSeat ? toSeat + onward : direct }
+}
+
 /** Can this person be at `from` at `start`, finish at `to` by `end`, and still make their next commitment? */
 export function fits(p: Person, slot: Slot, now: number, routes: Routes, opts: FitOptions): Fit | null {
   const { from, to, start, end } = slot
@@ -17,17 +30,18 @@ export function fits(p: Person, slot: Slot, now: number, routes: Routes, opts: F
     else return null
   }
   if (!prev || !next) return null
-  const own = { stepFree: p.stepFree }
-  const seat = seatAt(p, prev.end)
-  // They wait at their usual seat if there is time to reach it first; otherwise they come straight over.
-  const viaSeat = prev.end + routes.minutes(prev.endPlace, seat, own) + routes.minutes(seat, from, own) <= start
-  const origin = viaSeat ? seat : prev.endPlace
-  if (start - routes.minutes(origin, from, own) < Math.max(now, prev.end)) return null
-  if (end + routes.minutes(to, next.place, own) > next.start) return null
-  // With a long gap afterwards they go back to their seat, not on to the next commitment.
-  const onward = next.start - end > 45 ? seat : next.place
-  const together = from === to ? 0 : routes.minutes(from, to, opts)
-  const detour = Math.max(0, routes.minutes(origin, from, own) + together + routes.minutes(to, onward, own) - routes.minutes(origin, onward, own))
+  const before = gapPlan(p, prev, { start, place: from }, routes)
+  const origin = before.viaSeat ? before.seat : prev.endPlace
+  if (start - (before.viaSeat ? before.onward : before.direct) < Math.max(now, prev.end)) return null
+  const after = gapPlan(p, { kind: 'job', end, endPlace: to }, next, routes)
+  if (end + after.minutes > next.start) return null
+  const usual = gapPlan(p, prev, next, routes)
+  // A new plan cannot undo a walk already taken during this break.
+  if (now > prev.end && before.viaSeat !== usual.viaSeat && usual.toSeat > 0) return null
+  // Reopening a shortcut can shorten the route without changing a booked walk's duration.
+  const together = from === to ? 0 : end - start
+  if (together && routes.minutes(from, to, opts) > together) return null
+  const detour = before.minutes + together + after.minutes - usual.minutes
   return Number.isFinite(detour) ? { origin, prevEnd: prev.end, prevLabel: prev.label, next: next.place, nextLabel: next.label, nextStart: next.start, detour } : null
 }
 
@@ -45,16 +59,26 @@ export const reach = (p: Person, r: Request) => p.maxDetour + (r.urgent ? URGENT
 export type Option = Omit<Match, 'considered' | 'feasible'> & { cost: number }
 
 type AskerSlot = Slot & { detour: number }
+type Schedule = Pick<Request, 'kind' | 'from' | 'to' | 'deadline' | 'stepFree' | 'duration' | 'urgent' | 'startAt'>
+
+export const ARRIVAL_BUFFER = 3
+export const COACHING_MINUTES = 30
+
+/** "Be there by" includes time to get inside. Coaching ends at "finish by" and injuries go straight away. */
+export function finishBy(r: Pick<Request, 'kind' | 'urgent' | 'deadline'>) {
+  return r.deadline - (r.kind === 'help' && !r.urgent ? ARRIVAL_BUFFER : 0)
+}
 
 /** Every slot that works for the person asking, soonest first. Worked out once, then compared with each helper. */
-export function askerSlots(requester: Person, r: Request, now: number, routes: Routes): AskerSlot[] {
+export function askerSlots(requester: Person, r: Schedule, now: number, routes: Routes): AskerSlot[] {
   const assisted = r.kind === 'help'
   const out: AskerSlot[] = []
   const spots: [PlaceId, PlaceId][] = assisted ? [[r.from, r.to]] : MEETING_PLACES.map((m) => [m, m])
   for (const [from, to] of spots) {
     const length = assisted ? routes.minutes(from, to, { stepFree: r.stepFree, assisted }) : r.duration
     if (!Number.isFinite(length)) continue
-    for (let start = now + 1; start + length <= r.deadline; start++) {
+    const last = Math.min(finishBy(r) - length, r.startAt ?? Infinity)
+    for (let start = Math.max(now + 1, r.startAt ?? 0); start <= last; start++) {
       const slot = { from, to, start, end: start + length }
       const asker = fits(requester, slot, now, routes, { stepFree: r.stepFree, assisted })
       if (asker) out.push({ ...slot, detour: assisted ? 0 : asker.detour })
@@ -71,7 +95,8 @@ export function bestOption(p: Person, slots: AskerSlot[], r: Request, now: numbe
   let best: Option | null = null
   for (const slot of slots) {
     const waiting = (r.urgent ? WAITING_HURT : WAITING) * (slot.start - now)
-    if (best && waiting >= best.cost) break // later slots can only be worse
+    // Ordinary slots can save walking by replacing a trip during a break.
+    if (r.urgent && best && slot.start > best.start) break
     const helper = fits(p, slot, now, routes, { stepFree: r.stepFree, assisted: r.kind === 'help' })
     if (!helper || helper.detour > reach(p, r)) continue
     const cost = helper.detour + slot.detour + waiting

@@ -26,7 +26,7 @@ export type Kind = 'help' | 'coaching'
 
 export type Match = {
   helperId: number; start: number; end: number; place: PlaceId; to: PlaceId
-  detour: number; origin: PlaceId
+  detour: number; origin: PlaceId // change in walking minutes, negative for a saving
   prevEnd: number; prevLabel: string // what they finish before this
   next: PlaceId; nextLabel: string; nextStart: number
   considered: number[] // willing people checked
@@ -36,10 +36,12 @@ export type Match = {
 export type Request = {
   id: number; requesterId: number; kind: Kind; title: string
   from: PlaceId; to: PlaceId; topicId?: string
-  postedAt: number; deadline: number // must be finished by this time
+  postedAt: number; deadline: number // requested time, before any arrival buffer
+  startAt?: number // exact coaching start, if specified
   duration: number // coaching minutes; unused for help
   stepFree: boolean; womenOnly: boolean
   urgent?: boolean // someone is hurt: go first, come soonest, and volunteers accept a longer detour
+  cancelled?: { kind: Kind; title: string; helperId: number }[] // bookings displaced by this injury
   excluded: number[]; rematches: number
   status: 'open' | 'matched' | 'active' | 'done' | 'unfilled'
   match?: Match; mine: boolean; confirmedAt?: number

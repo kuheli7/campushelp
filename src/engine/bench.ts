@@ -6,11 +6,13 @@ export const STRATEGIES: Strategy[] = ['askAround', 'oneByOne', 'greedy', 'toget
 /** Runs one whole simulated day. Every method gets the same students, timetables and requests. */
 export function runDay(seed: number, strategy: Strategy, helperShare: number, requests: number): Score {
   const w = new World({ seed, strategy, helperShare, requests })
+  // An injury can cancel a booking. Keep the same original demand for every strategy.
+  const total = w.upcoming().length
   w.advance(DAY_END)
   const filled = w.requests.filter((r) => r.match)
   return {
     filled: filled.length,
-    total: w.requests.length,
+    total,
     detour: filled.reduce((n, r) => n + r.match!.detour, 0),
     wait: filled.reduce((n, r) => n + (r.confirmedAt! - r.postedAt), 0),
   }

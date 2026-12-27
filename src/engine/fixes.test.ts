@@ -86,7 +86,7 @@ it('shows who took the staged injury and keeps the next ordinary offer for Dev',
 
 it('reports a failed ramp rematch separately from a replacement', () => {
   const w = new World({ ...opening, requests: 0 })
-  for (const p of w.people) p.helps = p.id === 150
+  for (const p of w.people) p.helps = p.id === 2
   const r = w.post(bag)
   expect(r.status).toBe('matched')
   const result = w.setClosed('ramp', true)
@@ -94,7 +94,7 @@ it('reports a failed ramp rematch separately from a replacement', () => {
   expect(result).toEqual({ replaced: 0, waiting: 1 })
   w.advance(45)
   expect(r.status).toBe('unfilled')
-  const other = new World({ ...opening, requests: 0 })
+  const other = new World({ ...opening, seed: 7, requests: 0 })
   other.post(bag)
   expect(other.setClosed('ramp', true)).toEqual({ replaced: 1, waiting: 0 })
 })
@@ -102,7 +102,7 @@ it('reports a failed ramp rematch separately from a replacement', () => {
 it('tells Campus when the ramp closure leaves nobody free', async () => {
   const s = await demoStore()
   s.world = new World({ ...opening, requests: 0 })
-  for (const p of s.world.people) p.helps = p.id === 150
+  for (const p of s.world.people) p.helps = p.id === 2
   s.ask(bag)
   s.setClosed('ramp', true)
   expect(s.notice).toContain('No one else is free yet')
@@ -137,10 +137,10 @@ it('replaces Ask with Restart the day when Meera goes home at 3:58', async () =>
 
 it('rechecks the three-minute detour limit when the avenue closes', () => {
   const w = new World({ ...opening, requests: 0 })
-  for (const p of w.people) p.helps = p.id === 16
+  for (const p of w.people) p.helps = p.id === 110
   const r = w.post({ ...bag, to: 'canteen' })
   expect(r.match?.detour).toBe(3)
-  expect(w.people[16].maxDetour).toBe(3)
+  expect(w.people[110].maxDetour).toBe(3)
   w.setClosed('avenue', true)
   expect(r.status).toBe('open')
   expect(r.match).toBeUndefined()
