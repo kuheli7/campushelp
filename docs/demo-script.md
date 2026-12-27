@@ -1,0 +1,19 @@
+# CampusHelp demo · 2 minutes 30 seconds
+
+Use the laptop version in a fresh browser session. Start on **Ask** with the campus clock paused at 10:15 am. Click **Pause** if the clock is running. The names below follow this simulated day. Read only the narration column.
+
+| Time | What is on screen (exact clicks in the real UI) | Narration |
+| --- | --- | --- |
+| 0:00–0:10 | Show the campus and **What do you need, Meera?** | CampusHelp is in the College/University division. If you’re on crutches, how do you find someone who can carry your bag without missing class? |
+| 0:10–0:24 | In **Ask**, click **Carry my bag to class**. Point to the sentence, then the route preview. | Let’s try it on a simulated campus. I’m Meera, and I can ask in my own words. I’m on crutches. Carry my bag from the library to Block C by eleven. |
+| 0:24–0:37 | Check **From** → **Library**, **To** → **Block C**, **Be there by** → **11:00 am** and the tick beside **No stairs**. Click **Find someone**. | A word list and a few rules pick out the details. There’s no AI model in the app. The word “crutches” selects “No stairs” for me. I can correct anything before sending. |
+| 0:37–0:50 | Click **Why Shreya?** Show the meeting time, the detour and the step-free route. | Shreya’s going to Block C anyway. We’ll meet at the library at ten fifty-three. Walking with me adds three minutes to her trip, and we’ll both make class. |
+| 0:50–1:00 | Click **Shreya can’t come**. Wait for the takeover message. Click **Why Imran?** | Now Shreya cancels. CampusHelp checks the other volunteers again without making me start over. Imran takes over, and we can still meet at the same time. |
+| 1:00–1:14 | Click **Ask for something else** → **I’m hurt**. Show the safety message. Click **Find someone**, then **Why Varun?** | What if I twist my ankle? The app says to call an ambulance first if it’s serious. Varun can reach me soonest. His role is to walk with me to the health centre. |
+| 1:14–1:29 | Click **Help** → **Start helping**. Show Nandini’s offer and **Not now**. Click **I’ll help Nandini**, then **Pause**. | Now I’m Dev. Nandini’s hurt her ankle playing badminton. I can see the extra walking and check that I’ll make my noon class. I can say no. This time I’ll help. |
+| 1:29–1:43 | Click **Ask** → **Ask for something else** → **Explain a topic to me**. Show **Database normalisation**. Click **Find someone**, then **Why Ishita?** | Back as Meera, I’m stuck on transitive dependency. Ishita knows this topic and offers to explain it. We’ve both got half an hour free after class to meet in the cafeteria. |
+| 1:43–1:52 | Click **Notes**. Type `3NF` in the search box. Click **3NF in one page**. | Here’s a free worked example on the same topic. Seniors can donate their own notes or charge pretend credits. |
+| 1:52–2:09 | Click **Proof**. In the first four rows, click **Rohan**, **Nikhil**, **Manav**, then **Fatima**, in that order. Leave Kavya’s row empty. Click **Compare with CampusHelp**. | Let’s try matching five students ourselves. I’ll take the shortest detour still available in each row. Now Kavya’s stuck. Look at the yellow outlines. CampusHelp pairs Divya with Arjun, freeing Manav to help Kavya. All five get help. |
+| 2:09–2:21 | Scroll to **Now try it on whole days**. Leave **10 in 100** selected. Click **Run the comparison**. Cut to **Run again** and scroll through the three charts. | Three methods replay the same thirty simulated days. We compare requests filled, extra walking and time to find someone. Real student demand is still an open question. |
+| 2:21–2:27 | Click **Campus**, then **Library** under **Take a look around**. | We built the campus with React, TypeScript, Vite, Three.js and Blender. |
+| 2:27–2:30 | Click **Back to the whole campus**. | Who could you help on your way? |
