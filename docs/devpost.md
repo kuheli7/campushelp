@@ -40,9 +40,11 @@ The five-student puzzle shows a deliberately busy moment when matching a group h
 
 ## Try it with friends
 
-[Try it with real friends](https://kuheli7.github.io/campushelp/live.html) connects real phones once a room database is set up. The room stores first names, the places and times entered and any feedback. It locks after two hours. The organiser deletes it after the trial. Before deletion, the organiser can download a log with participant names removed. Free-text comments can still identify people.
+[Try it with real friends](https://kuheli7.github.io/campushelp/live.html) connects real phones once a room database is set up. Without one, the page offers a rehearsal in two windows of one browser. The room stores first names, the places and times entered and any feedback. It locks after two hours, and the organiser deletes it after the trial. The organiser can download a log with names removed, times counted from when the room opened, and only the comments people agreed to share.
 
-Classmates join with a four-letter code. The trial uses its own simple matcher with organiser-entered walking minutes, including step-free times. It checks the helper’s next class without using the simulated campus’s route engine.
+An organiser adds real places and the walking minutes between them. For each pair, they say whether the step-free route takes the same time, a different time, or doesn't exist. Classmates join with a four-letter code. The organiser's phone checks both timetables, route access and any women-only preference. If nobody fits yet, it keeps looking until the latest possible start. After a helper accepts, both phones show the agreed walk, and both people confirm meeting and arrival.
+
+This page uses its own simple matcher with the organiser's walking minutes, not the simulated campus's route engine.
 
 ## Safety
 
