@@ -82,6 +82,7 @@ export function bestOption(p: Person, slots: AskerSlot[], r: Request, now: numbe
 
 const NO_MATCH = 10_000
 const NO_MATCH_HURT = 5_000_000 // urgent requests are filled before anything else
+const unfilledCost = (r: Request) => r.urgent ? NO_MATCH_HURT : NO_MATCH
 const IMPOSSIBLE = 1_000_000_000
 
 /**
@@ -161,22 +162,25 @@ export function matchTogether(open: Request[], people: Person[], now: number, ro
   const rows = oneEach(open).map((r) => optionsFor(r, people, now, routes))
   const ids = [...new Set(rows.flatMap((x) => [...x.options.keys()]))].filter((id) => !asking.has(id))
   if (!ids.length) return []
-  const picks = assign(rows.map((x) => ids.map((id) => x.options.get(id)?.cost ?? null)), rows.map((x) => (x.r.urgent ? NO_MATCH_HURT : NO_MATCH)))
+  const picks = assign(rows.map((x) => ids.map((id) => x.options.get(id)?.cost ?? null)), rows.map((x) => unfilledCost(x.r)))
   return rows.flatMap((x, i) => {
     const o = picks[i] >= 0 ? x.options.get(ids[picks[i]]) : undefined
     return o ? [{ request: x.r, match: toMatch(o, x.considered, [...x.options.keys()]) }] : []
   })
 }
 
-/** Comparison method: also reads timetables, but takes requests one at a time and picks the closest helper. */
-export function matchOneByOne(open: Request[], people: Person[], now: number, routes: Routes): Pairing[] {
+/** Both greedy methods reserve one helper at a time, in the same urgent-first request order. */
+export function matchOneByOne(open: Request[], people: Person[], now: number, routes: Routes, rule: 'nearest' | 'cost' = 'nearest'): Pairing[] {
   const taken = new Set(open.map((r) => r.requesterId))
   const out: Pairing[] = []
   for (const r of oneEach(open)) {
     const { options, considered } = optionsFor(r, people, now, routes)
     const best = [...options.values()]
-      .filter((o) => !taken.has(o.helperId))
-      .sort((a, b) => (r.urgent ? a.start - b.start : 0) || routes.minutes(a.origin, a.place) - routes.minutes(b.origin, b.place) || a.helperId - b.helperId)[0]
+      .filter((o) => !taken.has(o.helperId) && (rule === 'nearest' || o.cost < unfilledCost(r)))
+      .sort((a, b) => {
+        if (rule === 'cost') return a.cost - b.cost || a.helperId - b.helperId
+        return (r.urgent ? a.start - b.start : 0) || routes.minutes(a.origin, a.place) - routes.minutes(b.origin, b.place) || a.helperId - b.helperId
+      })[0]
     if (!best) continue
     taken.add(best.helperId)
     out.push({ request: r, match: toMatch(best, considered, [...options.keys()]) })

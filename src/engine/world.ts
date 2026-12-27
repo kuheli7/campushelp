@@ -5,7 +5,7 @@ import { makeRng } from './rng'
 import { TOPICS } from './topics'
 import type { Busy, Person, Request } from './types'
 
-export type Strategy = 'together' | 'oneByOne' | 'askAround'
+export type Strategy = 'together' | 'greedy' | 'oneByOne' | 'askAround'
 export type WorldOptions = PeopleOptions & { seed?: number; requests?: number; startAt?: number; strategy?: Strategy; cancelRate?: number }
 export type NewRequest = Pick<Request, 'kind' | 'title' | 'from' | 'to' | 'topicId' | 'deadline' | 'duration' | 'stepFree' | 'womenOnly' | 'urgent'>
 export type Planned = NewRequest & { at: number; requesterId: number; helperCancels: boolean }
@@ -250,6 +250,7 @@ export class World {
     const people = this.people.map((p) => (p.helps || p.teaches.length || asking.has(p.id) ? this.settled(p) : p))
     const pairs =
       this.strategy === 'together' ? matchTogether(open, people, now, this.routes)
+      : this.strategy === 'greedy' ? matchOneByOne(open, people, now, this.routes, 'cost')
       : this.strategy === 'oneByOne' ? matchOneByOne(open, people, now, this.routes)
       : this.askAround(open, now, people)
     for (const pair of pairs) this.confirm(pair)

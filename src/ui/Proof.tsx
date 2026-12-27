@@ -6,9 +6,24 @@ import type { BenchUpdate } from './bench.worker'
 
 const DAYS = 30
 const REQUESTS = 60
-const NAMES: Record<Strategy, string> = { askAround: 'Ask the nearest person', oneByOne: 'One request at a time', together: 'CampusHelp' }
-const METRICS: { title: string; better: string; value: (s: Score) => number; show: (n: number) => string }[] = [
-  { title: 'Requests filled', better: 'higher is better', value: (s) => (100 * s.filled) / s.total, show: (n) => `${n.toFixed(1)}%` },
+const NAMES: Record<Strategy, string> = {
+  askAround: 'Ask the nearest person',
+  oneByOne: 'Closest available',
+  greedy: 'Greedy (same cost)',
+  together: 'CampusHelp',
+}
+const number = new Intl.NumberFormat('en-US')
+
+function comparison({ together, greedy }: Record<Strategy, Score>) {
+  const gap = together.filled - greedy.filled
+  if (!gap) return 'CampusHelp and same-cost greedy filled the same number of requests.'
+  const points = 100 * Math.abs(gap) / together.total
+  const difference = `CampusHelp filled ${number.format(Math.abs(gap))} ${gap > 0 ? 'more' : 'fewer'} ${Math.abs(gap) === 1 ? 'request' : 'requests'} than same-cost greedy.`
+  return points < 1 ? `${difference} Their fill rates were less than one percentage point apart.` : difference
+}
+
+const METRICS: { title: string; counts?: boolean; better: string; value: (s: Score) => number; show: (n: number) => string }[] = [
+  { title: 'Requests filled', counts: true, better: 'higher is better', value: (s) => (100 * s.filled) / s.total, show: (n) => `${n.toFixed(1)}%` },
   { title: 'Extra walking per request', better: 'lower is better', value: (s) => s.detour / s.filled, show: (n) => `${n.toFixed(1)} min` },
   { title: 'Time to find someone', better: 'lower is better', value: (s) => s.wait / s.filled, show: (n) => `${n.toFixed(1)} min` },
 ]
@@ -17,22 +32,42 @@ export function Proof() {
   const [share, setShare] = useState(0.1)
   const [result, setResult] = useState<BenchUpdate | null>(null)
   const [running, setRunning] = useState(false)
+  const [failed, setFailed] = useState(false)
   const worker = useRef<Worker | null>(null)
   useEffect(() => () => worker.current?.terminate(), [])
 
   const run = (helperShare: number) => {
     worker.current?.terminate()
-    const w = new Worker(new URL('./bench.worker.ts', import.meta.url), { type: 'module' })
-    worker.current = w
     setShare(helperShare)
     setResult(null)
+    setFailed(false)
     setRunning(true)
-    w.onmessage = (e: MessageEvent<BenchUpdate>) => {
-      setResult(e.data)
-      if (e.data.day === e.data.days) { setRunning(false); w.terminate() }
+
+    const stop = () => {
+      worker.current?.terminate()
+      worker.current = null
+      setRunning(false)
     }
-    w.onerror = () => setRunning(false)
-    w.postMessage({ helperShare, days: DAYS, requests: REQUESTS })
+    const fail = () => {
+      stop()
+      setResult(null)
+      setFailed(true)
+    }
+    try {
+      const w = new Worker(new URL('./bench.worker.ts', import.meta.url), { type: 'module' })
+      worker.current = w
+      w.onmessage = (e: MessageEvent<BenchUpdate>) => {
+        if (worker.current !== w) return
+        setResult(e.data)
+        if (e.data.day === e.data.days) stop()
+      }
+      w.onerror = w.onmessageerror = () => {
+        if (worker.current === w) fail()
+      }
+      w.postMessage({ helperShare, days: DAYS, requests: REQUESTS })
+    } catch {
+      fail()
+    }
   }
 
   return (
@@ -40,13 +75,16 @@ export function Proof() {
       <h1>Does the matching help?</h1>
       <Challenge />
       <h2>Now try it on whole days</h2>
-      <p>We replay {DAYS} simulated days with {REQUESTS} requests each. All three methods get the same students, timetables and requests.</p>
+      <p>We replay {DAYS} simulated days with {REQUESTS} requests each. All four methods get the same students, timetables and requests.</p>
       <label>Students who would walk with someone
         <select value={share} disabled={running} onChange={(e) => run(Number(e.target.value))}>
           <option value={0.05}>5 in 100</option><option value={0.1}>10 in 100</option><option value={0.2}>20 in 100</option>
         </select>
       </label>
-      <button className="primary" disabled={running} onClick={() => run(share)}>{running ? `Day ${result?.day ?? 0} of ${DAYS}` : result ? 'Run again' : 'Run the comparison'}</button>
+      <button className="primary" disabled={running} onClick={() => run(share)}>{running ? 'Running…' : result || failed ? 'Run again' : 'Run the comparison'}</button>
+      {failed && <p className="error" role="alert">The comparison stopped. Please try again.</p>}
+      {(running || result) && <p role="status">{result?.day ?? 0} of {DAYS} simulated days completed.</p>}
+      {result && !running && <p>{comparison(result.scores)}</p>}
       {result && METRICS.map((m) => {
         const values = STRATEGIES.map((s) => m.value(result.scores[s]))
         const max = Math.max(...values, 0.001)
@@ -57,7 +95,11 @@ export function Proof() {
               {STRATEGIES.map((s, i) => (
                 <div key={s} className={s === 'together' ? 'ours' : ''}>
                   <dt>{NAMES[s]}</dt>
-                  <dd><i style={{ width: `${(100 * values[i]) / max}%` }} /><b>{m.show(values[i])}</b></dd>
+                  <dd style={m.counts ? { gridTemplateColumns: '1fr auto' } : undefined}>
+                    <i style={{ width: `${(100 * values[i]) / max}%`, gridColumn: m.counts ? '1 / -1' : undefined }} />
+                    {m.counts && <span className="fine">{number.format(result.scores[s].filled)} of {number.format(result.scores[s].total)}</span>}
+                    <b>{m.show(values[i])}</b>
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -68,7 +110,9 @@ export function Proof() {
         <h2>What this does and doesn’t show</h2>
         <p>Every student, timetable and request here is made up. The results compare matching methods. They don’t show that real students would use this.</p>
         <p>Students who offer coaching are counted separately, so the number who can help with something is about twice the figure you choose.</p>
-        <p>“Ask the nearest person” assumes each person takes 3 minutes to reply. “One request at a time” also checks timetables, so it fills about as many requests over a whole day. CampusHelp’s gains are less extra walking and a quicker match. The five-student puzzles are busy moments we picked on purpose, where the order you choose in matters most.</p>
+        <p>“Ask the nearest person” waits three minutes for each reply. “Closest available” checks timetables and picks the nearest available helper for each request.</p>
+        <p>Greedy and CampusHelp use the same checks and costs for walking and waiting. Greedy picks the lowest-cost helper for each request in turn. CampusHelp assigns all open requests together.</p>
+        <p>When many requests compete for a few volunteers, assigning everyone at once can save the only suitable helper for someone who has no other options. The five-student puzzles were picked to show those busy moments.</p>
       </section>
     </div>
   )

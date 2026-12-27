@@ -1,7 +1,7 @@
 import { DAY_END, World, type Strategy } from './world'
 
 export type Score = { filled: number; total: number; detour: number; wait: number }
-export const STRATEGIES: Strategy[] = ['askAround', 'oneByOne', 'together']
+export const STRATEGIES: Strategy[] = ['askAround', 'oneByOne', 'greedy', 'together']
 
 /** Runs one whole simulated day. Every method gets the same students, timetables and requests. */
 export function runDay(seed: number, strategy: Strategy, helperShare: number, requests: number): Score {
