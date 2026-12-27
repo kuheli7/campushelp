@@ -10,6 +10,36 @@ function fields(e: FormEvent<HTMLFormElement>) {
   return (key: string) => String(data.get(key) ?? '').trim()
 }
 
+export function Privacy({ joining = false }: { joining?: boolean }) {
+  const notice = "Real people. This room stores first names, the places and times you enter, and any feedback. It locks after 2 hours, and the organiser deletes it when the trial ends."
+  return joining ? <div className="leg fine">
+    <p>{notice}</p>
+    <strong>By joining you agree to this for the trial.</strong>
+  </div> : <footer>{notice}</footer>
+}
+
+function RouteFields({ id, label }: { id: string; label: string }) {
+  const [mode, setMode] = useState('')
+  return <fieldset className="leg">
+    <legend>{label}</legend>
+    <label className="row">Walk
+      <input className="fill" type="number" name={id} min="1" max="120" inputMode="numeric" required />
+      minutes
+    </label>
+    {['same', 'timed', 'none'].map(value => <div className="row" key={value}>
+      <label className="check">
+        <input type="radio" name={id + 'mode'} value={value} required checked={mode === value} onChange={() => setMode(value)} />
+        {value === 'same' ? 'Step-free takes the same time' : value === 'none' ? 'No step-free route' : 'Step-free takes'}
+      </label>
+      {value === 'timed' && <>
+        <input key={mode} className="fill" aria-label="Step-free minutes" type="number" name={id + 'free'}
+          min="1" max="120" required disabled={mode !== value} inputMode="numeric" />
+        minutes
+      </>}
+    </div>)}
+  </fieldset>
+}
+
 export function Setup({ db, run, open }: Omit<Actions, 'code'> & { open: (code: string, owner: string) => void }) {
   const [places, setPlaces] = useState(['', ''])
   const [error, setError] = useState('')
@@ -21,8 +51,9 @@ export function Setup({ db, run, open }: Omit<Actions, 'code'> & { open: (code: 
     if (new Set(names.map(p => p.toLowerCase())).size < places.length) return setError('Each place needs a different name.')
     const routes: Routes = {}
     for (const { id } of pairs) {
-      const stepFree = Number(field(id + 'free'))
-      routes[id] = { walk: Number(field(id)), ...(stepFree ? { stepFree } : {}) }
+      const walk = Number(field(id))
+      const mode = field(id + 'mode')
+      routes[id] = { walk, stepFree: mode === 'same' ? walk : mode === 'timed' ? Number(field(id + 'free')) : false }
     }
     run(async () => {
       const room = await createRoom(db, {
@@ -47,15 +78,10 @@ export function Setup({ db, run, open }: Omit<Actions, 'code'> & { open: (code: 
     </div>
     <div>
       <h2>Walking minutes</h2>
-      <p className="fine">Use the same time both ways. Leave step-free blank if it takes the same time.</p>
+      <p className="fine">Use the same time both ways. Choose a step-free option for each pair.</p>
     </div>
-    {pairs.map(({ a, b, id }) => <div key={id} className="leg">
-      <strong>{names[a] || `Place ${a + 1}`} ↔ {names[b] || `Place ${b + 1}`}</strong>
-      <div className="row">
-        <label className="fill">Walk<input type="number" name={id} min="1" max="120" inputMode="numeric" required /></label>
-        <label className="fill">Step-free<input type="number" name={id + 'free'} min="1" max="120" placeholder="Same" inputMode="numeric" /></label>
-      </div>
-    </div>)}
+    {pairs.map(({ a, b, id }) => <RouteFields key={id} id={id}
+      label={`${names[a] || `Place ${a + 1}`} ↔ ${names[b] || `Place ${b + 1}`}`} />)}
     {error && <p role="alert" className="error">{error}</p>}
     <button className="primary">Create room</button>
   </form>
@@ -74,12 +100,14 @@ function scheduleFrom(field: (key: string) => string): Schedule {
   return { here: field('here'), next: field('next'), starts: today(field('starts')) }
 }
 
-function ScheduleFields({ room, schedule }: { room: Room; schedule?: Schedule }) {
-  return <div className="trip">
+function ScheduleFields({ room, person }: { room: Room; person?: Person }) {
+  const schedule = person?.schedule
+  return <><div className="trip">
     <Place room={room} label="I’m at" name="here" initial={schedule?.here} />
     <label><span>Class starts</span><input type="time" name="starts" required defaultValue={schedule && time(schedule.starts)} /></label>
     <Place room={room} label="Class at" name="next" initial={schedule?.next} />
   </div>
+  <label className="check"><input type="checkbox" name="woman" defaultChecked={person?.woman} />I'm a woman (optional)</label></>
 }
 
 export function Join({ db, code, run, room, enter }: Actions & { room: Room; enter: (person: string) => void }) {
@@ -91,7 +119,7 @@ export function Join({ db, code, run, room, enter }: Actions & { room: Room; ent
     if (!name || /\s/.test(name)) return setError('Use just your first name.')
     const s = role === 'helper' ? scheduleFrom(field) : undefined
     if (s && s.starts <= Date.now()) return setError('Choose a class later today.')
-    run(async () => enter(await join(db, code, room, name, s)))
+    run(async () => enter(await join(db, code, room, name, s, !!field('woman'))))
   }
   return <form className="stack" onSubmit={submit}>
     <h1>{room.name}</h1>
@@ -105,6 +133,7 @@ export function Join({ db, code, run, room, enter }: Actions & { room: Room; ent
     {role === 'helper' && <ScheduleFields room={room} />}
     {role === 'asker' && <p>Ask someone to walk with you and carry your bag to class.</p>}
     {error && <p className="error" role="alert">{error}</p>}
+    <Privacy joining />
     <button className="primary" disabled={!role}>Join room</button>
   </form>
 }
@@ -115,9 +144,10 @@ export function Availability({ room, id, person, onPause, change }: { room: Room
   const s = person.schedule!
   const path = `people/${id}/`
   function submit(e: FormEvent<HTMLFormElement>) {
-    const schedule = scheduleFrom(fields(e))
+    const field = fields(e)
+    const schedule = scheduleFrom(field)
     if (schedule.starts <= Date.now()) return setError('Choose a class later today.')
-    change({ [path + 'schedule']: schedule, [path + 'paused']: false, [path + 'readyAt']: timestamp })
+    change({ [path + 'schedule']: schedule, [path + 'woman']: !!field('woman'), [path + 'paused']: false, [path + 'readyAt']: timestamp })
     setEdit(false)
   }
   return <form className="stack" onSubmit={submit}>
@@ -126,7 +156,7 @@ export function Availability({ room, id, person, onPause, change }: { room: Room
     </div>
     {edit || onPause ? <>
       <p>Check where you are and when you need to be in class.</p>
-      <ScheduleFields room={room} schedule={s} />
+      <ScheduleFields room={room} person={person} />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary">{onPause ? 'Resume helping' : 'Save changes'}</button>
     </> : <>
@@ -145,7 +175,10 @@ export function Ask({ room, id, change }: { room: Room; id: string; change: Chan
   const [error, setError] = useState('')
   function submit(e: FormEvent<HTMLFormElement>) {
     const field = fields(e)
-    const trip = { from: field('from'), to: field('to'), deadline: today(field('deadline')), stepFree: !!field('free') }
+    const trip = {
+      from: field('from'), to: field('to'), deadline: today(field('deadline')),
+      stepFree: !!field('free'), womenOnly: !!field('womenOnly'),
+    }
     const reason = impossible(room.routes, trip, Date.now())
     if (reason) return setError(reason)
     if (trip.deadline > room.createdAt + LIFETIME) return setError('Choose a time before the room closes.')
@@ -160,6 +193,7 @@ export function Ask({ room, id, change }: { room: Room; id: string; change: Chan
       <label><span>Be there by</span><input name="deadline" type="time" required /></label>
     </div>
     <label className="check"><input type="checkbox" name="free" />No stairs</label>
+    <label className="check"><input type="checkbox" name="womenOnly" />Women helpers only</label>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="primary">Ask for help</button>
   </form>

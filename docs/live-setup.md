@@ -1,6 +1,16 @@
 # Set up Try it with friends
 
-Use a **dedicated trial database**. Anyone who knows or guesses a four-letter code can read, change or delete that room. There is no sign-in. The organiser role coordinates the app on one device. It does not provide access control. Share codes only with the consenting group. Use first names, public locations and no medical or identifying details. The database also holds the timetable entries, walk times and any feedback. Comments are visible to anyone who can read the room.
+Without a database URL, the main action is **Try it in two windows on this computer**. Use two windows in the same browser. Create a room in one, choose **Join as a student** there and open the invite in the other. This uses browser storage. Separate phones need the database below.
+
+### Before anyone joins
+
+> Real people. This room stores first names, the places and times you enter, and any feedback. It locks after 2 hours, and the organiser deletes it when the trial ends.
+>
+> By joining you agree to this for the trial.
+
+Use a **dedicated trial database** and share codes only with consenting classmates. Use public meeting places and leave medical and identifying details out of comments. The room also stores the two matching choices as booleans, offer responses and each person's check-in and arrival times.
+
+Only the organiser’s phone shows the board, everyone’s status and the CSV download. Helpers see their own timetable and walks offered to them. Askers see their own request and the accepted helper’s first name. **These limits apply to the page.** Without sign-in, the Firebase rules cannot hide room data per person. Anyone who knows or guesses the code can read, change or delete that room, including comments left out of the report.
 
 ## Connect the phones
 
@@ -9,12 +19,21 @@ Use a **dedicated trial database**. Anyone who knows or guesses a four-letter co
 3. In **Realtime Database → Rules**, replace the entire editor with [database.rules.json](../database.rules.json), including the comments, and **Publish**. In the rules playground try unauthenticated reads. An empty `/rooms/WALK` should be allowed, `/rooms` and `/rooms/IO01` denied. A bare string written at `/rooms/WALK` must be denied.
 4. In **Data**, copy the database root HTTPS URL, typically `https://PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app`. Leave off `/rooms` and `.json`. Use the database address, not the console address.
 5. In the GitHub repository, open **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name it `LIVE_DB_URL`, paste the URL as the value and save. It is a public build setting. Never paste credentials there. See [GitHub’s variable instructions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables).
-6. After the page lands on main, run **Actions → Test and deploy → Run workflow** on main or let the merge trigger it. Rebuild after changing the variable. Open `https://OWNER.github.io/REPOSITORY/live.html` on each phone. For local development set `VITE_LIVE_DB_URL` in the shell before `npm run dev`. Without a working URL the labelled two-window option uses browser storage. It cannot connect two phones.
-7. Rehearse in a separate room before the [trial](trial.md). Use automatic time on all phones. Keep the organiser’s page visible and awake. Join from two other browsers, decline one offer, make a second request, accept it and reload both phones. Confirm the same meeting point, both check-ins, arrival, both answers, CSV and deletion. Check the console’s Data tab after closing. Do not include rehearsal results in the trial.
+6. After the page lands on main, run **Actions → Test and deploy → Run workflow** on main or let the merge trigger it. Rebuild after changing the variable. Open `https://OWNER.github.io/REPOSITORY/live.html` on each phone. For local development set `VITE_LIVE_DB_URL` in the shell before `npm run dev`. If the configured database is unreachable, check the URL, published rules and connection.
+7. Use automatic date and time on all phones. Start a fresh rehearsal room with the updated rules. Keep the organiser's tab visible and awake. Follow the checks below before the [classmate trial](trial.md). Keep rehearsal data separate.
+
+## Set up and rehearse a walk
+
+1. Name two to six places. Enter ordinary walking minutes in both directions as one estimate per pair. Explicitly choose **Step-free takes the same time**, **Step-free takes __ minutes** with a measured time, or **No step-free route**. Use whole minutes from 1 to 120. Check the actual paths with the group.
+2. Join as an asker before the helpers. Try **No stairs** on a blocked pair. The form should explain the problem without posting a request. On a valid pair, post with a deadline today inside the room’s lifetime. The latest start is the deadline minus the shared walk and a three-minute buffer. With no suitable helper, the request waits until then. It can still match at the cutoff.
+3. Join as a helper with current location, next class and start time. **Women helpers only** restricts offers to helpers who voluntarily tick **I'm a woman** at join or when editing their timetable. The choice is self-reported. An unticked box does not identify anyone's gender. For **No stairs**, the approach, shared walk and onward trip to class must all have step-free paths and use their step-free times.
+4. Try a timetable that cannot fit the walk, then change it or resume helping. The organiser checks updates and runs a check every second. Among available helpers who can meet both times, the smallest extra walk wins, then the earliest meeting. Decline with **Not now** and have another suitable helper join. The same request should reach them. An offer lasts up to 90 seconds. A decline or timeout skips that person for this request. Pausing makes them unavailable until they resume.
+5. During an offer, take the organiser offline for more than 90 seconds. The organiser writes a heartbeat every 10 seconds. When the last one is older than 30 seconds, participants see “Matching is paused: the organiser's phone is offline.” The reply clock stops during the pause. Reopen the same tab or URL in the same browser. The first returning heartbeat rechecks both timetables, honours pending replies that still fit and restores remaining reply time. Class times and the request deadline stay fixed.
+6. Accept, reload both student phones and check the same meeting point. Each person taps **I'm here** at the meeting point. Arrival controls appear only after both have checked in. At the destination both must tap **We've arrived**, or the second person can tap **Yes, we've arrived**. Check that the board counts zero arrivals after one tap and one after both. Test optional feedback with one approved comment and one unapproved comment, then verify the CSV and deletion.
 
 ## Closing and expiry
 
-Download before closing. **Close room → Delete room** removes the whole room immediately. The browser keeps a random seat identifier so refreshing the same URL in the same browser restores the session. Losing the organiser’s browser storage loses the matching phone. When it sleeps, decisions wait for reconnection and expired offers are checked again.
+Download before closing. At the end of the trial, the organiser chooses **Close room → Delete room** to remove the whole room immediately. Verify removal in **Realtime Database → Data → rooms**. The browser stores the room role and seat so refreshing the same URL restores the session. Clearing the organiser’s browser storage loses the matching role.
 
 [Firebase rules](https://firebase.google.com/docs/database/security/core-syntax) block client reads and writes at two hours. They cannot schedule a deletion. Open pages attempt deletion five seconds before that cutoff to allow for network delay. If all pages are asleep, offline or closed, inaccessible data can remain. Check **Realtime Database → Data → rooms** after the trial and delete any leftover trial node as the project owner. For the local rehearsal, an expired room is also removed on next access.
 
@@ -55,4 +74,9 @@ Run once, review the requested permissions and confirm it succeeds. In **Trigger
 
 ## Reading the export
 
-One row per request in posting order. Times use UTC. Durations are minutes from posting to the first match and to both people tapping **I'm here**. A match counts even if later cancelled. The first **We've arrived** records arrival. Negative minutes early mean late. Missing times or answers stay blank. Checks count distinct available helpers considered. Declines include timeouts and pauses on an offer. Cancellations after accepting are separate from declines. The CSV excludes name fields and masks participant names in comments. Inspect comments before sharing as free text can still identify someone.
+The CSV has **names removed** and one row per posted request, in posting order. Refused attempts never enter it. Times are minutes since the room opened. Missing times and answers stay blank.
+
+- `posted_min`, `deadline_min` and `matched_min` mark posting, deadline and first match. A match still counts if later cancelled. `minutes_to_match` and `minutes_to_meeting` measure elapsed minutes from posting. Checks count distinct available helpers considered. Declines include timeouts. Pauses and cancellations are separate.
+- `asker_here_min`, `helper_here_min`, `asker_arrived_min` and `helper_arrived_min` record the pair’s individual taps. The later check-in confirms meeting. Only two subsequent arrival confirmations count as a completed walk. Negative `minutes_early` means late.
+- Compare `estimated_walk_min` for the shared route with `actual_walk_min` from confirmed meeting to confirmed arrival. This excludes walking to the meeting point and onward to class.
+- Each writer chooses **OK to share this comment with the organiser's report** separately. Only checked comments enter the CSV. The export omits name fields and masks participant names in shared comments. Free text and timing can still identify people. Review the file before reporting, share only group results and delete the file afterwards.
