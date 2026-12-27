@@ -1,4 +1,3 @@
-import * as THREE from 'three'
 import { placeById, type PlaceId } from '../engine/campus'
 
 /** What people do at the places where you can see them: a football match, badminton games, and lunch at the cafeteria. */
@@ -16,18 +15,9 @@ const facing = (x: number, z: number, cx: number, cz: number) => Math.atan2(cx -
 
 export class Play {
   private slots = new Map<PlaceId, Map<number, number>>([['football', new Map()], ['badminton', new Map()], ['canteen', new Map()]])
-  private ball: THREE.Mesh
-  private shuttles: THREE.InstancedMesh
-  private m = new THREE.Matrix4()
+  readonly ball = { x: 0, y: 0, z: 0, visible: false }
+  readonly shuttles: { x: number; y: number; z: number }[] = []
   private clock = 0
-
-  constructor(scene: THREE.Object3D) {
-    const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), white)
-    this.shuttles = new THREE.InstancedMesh(new THREE.ConeGeometry(0.28, 0.5, 8), white, COURT.count)
-    this.shuttles.frustumCulled = false
-    scene.add(this.ball, this.shuttles)
-  }
 
   /** Give everyone who has arrived a place to stand, and keep it theirs until they leave. */
   update(here: Map<PlaceId, number[]>, dt: number) {
@@ -76,7 +66,7 @@ export class Play {
     // Everyone drifts towards the end where the ball is, plus their own running about.
     const px = homeX + Math.sin(t * 0.23) * 9 + Math.sin(t * 0.41 + slot * 2.1) * 5
     const pz = homeZ + Math.cos(t * 0.37 + slot * 1.3) * 5
-    return { x: px, z: pz, turn: facing(px, pz, this.ball.position.x, this.ball.position.z), shirt: BIBS[team] }
+    return { x: px, z: pz, turn: facing(px, pz, this.ball.x, this.ball.z), shirt: BIBS[team] }
   }
 
   /** The ball is passed from player to player, with a short pause at each one's feet. */
@@ -90,7 +80,9 @@ export class Play {
     const a = pick(k)
     const b = pick(k + 1)
     const f = Math.max(0, Math.min(1, (beat - k - 0.35) / 0.65))
-    this.ball.position.set(a.x + (b.x - a.x) * f, 0.85 + Math.sin(f * Math.PI) * 2.2 * (k % 3 === 0 ? 1 : 0.1), a.z + (b.z - a.z) * f + 0.9)
+    this.ball.x = a.x + (b.x - a.x) * f
+    this.ball.y = 0.85 + Math.sin(f * Math.PI) * 2.2 * (k % 3 === 0 ? 1 : 0.1)
+    this.ball.z = a.z + (b.z - a.z) * f + 0.9
   }
 
   /** Slots fill as pairs, one on each side of the net: singles on every court first, then doubles. */
@@ -112,7 +104,7 @@ export class Play {
   private taken(place: PlaceId, slot: number) { return [...this.slots.get(place)!.values()].includes(slot) }
 
   private moveShuttles() {
-    this.shuttles.count = 0
+    this.shuttles.length = 0
     for (let c = 0; c < COURT.count; c++) {
       if (!this.taken('badminton', c * 2) || !this.taken('badminton', c * 2 + 1)) continue
       const a = this.badminton(c * 2)
@@ -120,9 +112,8 @@ export class Play {
       const beat = this.clock / 1.15 + c * 0.37
       const f = Math.floor(beat) % 2 ? 1 - (beat % 1) : beat % 1
       const y = 3 + Math.sin((beat % 1) * Math.PI) * 4
-      this.shuttles.setMatrixAt(this.shuttles.count++, this.m.makeTranslation(a.x + (b.x - a.x) * f, y, a.z + (b.z - a.z) * f))
+      this.shuttles.push({ x: a.x + (b.x - a.x) * f, y, z: a.z + (b.z - a.z) * f })
     }
-    this.shuttles.instanceMatrix.needsUpdate = true
   }
 
   private table(slot: number): Spot | null {

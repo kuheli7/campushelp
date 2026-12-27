@@ -1,17 +1,15 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { PLACES, placeById, type ClosureId, type PlaceId, type Point } from '../engine/campus'
+import { PLACES, placeById, type PlaceId, type Point } from '../engine/campus'
 import { ME, VOLUNTEER } from '../engine/people'
-import { buildCampus, loadParts, plantTrees, ribbon, roofHeight } from './campusModel'
-import { Crowd, type Look } from './crowd'
-import { Daylight } from './daylight'
+import { roofHeight } from './buildings'
+import { Motion, type Look } from './motion'
 import { Play } from './play'
+import type { CampusRenderer, Frame, Setup } from './renderer'
 import { SEARCH_MS, store } from './store'
 
 const ASKER = 0xe0404c
 const HELPER = 0xffc629
-const INK = 0x17243b
-const GROUND = 0.4 // top of the paving
 const CENTRE = new THREE.Vector3(212, 0, 138)
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -21,24 +19,20 @@ type Shot = { target: THREE.Vector3; offset: THREE.Vector3 }
 /** The 3D campus. One scene serves both views: the flat map is the same campus seen from above. */
 export class CampusScene {
   private host: HTMLElement
-  private renderer: THREE.WebGLRenderer
-  private scene = new THREE.Scene()
+  private worker?: Worker
+  private local?: CampusRenderer
+  private busy = true
+  private first = true
+  private ready: () => void
   private camera = new THREE.PerspectiveCamera(32, 1, 4, 4000)
   private controls: OrbitControls
-  private crowd: Crowd | null = null // set once the models have loaded
-  private play: Play
-  private daylight: Daylight
-  private closures: Map<ClosureId, THREE.Object3D>
-  private routes = new THREE.Group()
-  private routeKey = ''
-  private routeMaterials = { helper: new THREE.MeshBasicMaterial({ color: HELPER, toneMapped: false }), ink: new THREE.MeshBasicMaterial({ color: INK, toneMapped: false }) }
-  private pings: THREE.InstancedMesh
+  private crowd = new Motion(store.world.people.length)
+  private play = new Play()
   private labels: Label[] = []
   private helperLabel: Label
   private askerLabel: Label
   private offset = new THREE.Vector3()
   private shotKey = ''
-  private haze = new THREE.Fog(0xc3d3df, 1000, 2600)
   private free = false // true once the person has moved the camera themselves
   private seenVersion = -1
   private dirty = true
@@ -46,25 +40,18 @@ export class CampusScene {
   private shift = { left: 0, up: 0 } // eases towards store.inset
   private shifted = false // the picture has been slid for this window size
   private last = 0
-  private slow = 0.016
-  private frames = 0
+  private tick = 0
   private raf = 0
   private disposed = false
   private observer: ResizeObserver
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, ready: () => void, failed: () => void, threaded: boolean) {
     this.host = host
-    const phone = window.matchMedia('(pointer: coarse)').matches
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(phone ? 1.25 : 1.5, window.devicePixelRatio))
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 0.85
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.autoUpdate = false // buildings and trees don't move, so their shadows are drawn once
-    this.renderer.domElement.setAttribute('aria-hidden', 'true')
-    host.append(this.renderer.domElement)
-
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    const canvas = document.createElement('canvas')
+    canvas.setAttribute('aria-hidden', 'true')
+    canvas.style.width = canvas.style.height = '100%'
+    host.append(canvas)
+    this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.12
     this.controls.zoomToCursor = true
@@ -73,30 +60,6 @@ export class CampusScene {
     this.controls.maxDistance = 2000
     this.controls.addEventListener('start', () => { this.free = true; store.setFree(true) })
     this.controls.addEventListener('change', () => { this.dirty = true })
-
-    this.scene.fog = this.haze
-    this.scene.add(this.routes)
-    const campus = buildCampus(this.scene)
-    this.closures = campus.closures
-    this.daylight = new Daylight(this.scene, this.renderer, CENTRE, this.haze, campus.lamps, phone)
-
-    this.play = new Play(this.scene)
-
-    const dot = new THREE.MeshBasicMaterial({ color: HELPER, toneMapped: false, depthTest: false, transparent: true })
-    this.pings = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), dot, 220)
-    this.pings.frustumCulled = false
-    this.pings.renderOrder = 5
-    this.pings.count = 0
-    this.scene.add(this.pings)
-
-    loadParts().then((parts) => {
-      if (this.disposed) return
-      plantTrees(this.scene, parts, phone ? 40 : 130)
-      this.crowd = new Crowd(this.scene, parts, store.world.people.map((p) => p.gender === 'woman' || (p.gender === 'nonbinary' && p.id % 2 === 0)))
-      this.renderer.shadowMap.needsUpdate = true
-      this.frames = 0
-      this.dirty = true
-    }).catch((e) => console.error('Could not load the trees and students', e))
 
     this.helperLabel = this.addLabel('', 'map-person map-helper', () => {
       const id = this.cast().helper
@@ -116,6 +79,55 @@ export class CampusScene {
     this.observer.observe(host)
     this.resize()
     this.raf = requestAnimationFrame(this.loop)
+
+    this.ready = ready
+    this.start(canvas, threaded, failed).catch(failed)
+  }
+
+  private async start(canvas: HTMLCanvasElement, threaded: boolean, failed: () => void) {
+    // The HTML preloads this URL. Claim it in the window and transfer the bytes
+    // so the worker can parse the GLB without making a second request.
+    const models = fetch(`${import.meta.env.BASE_URL}models/assets.glb`)
+      .then((res) => {
+        if (!res.ok) throw new Error(res.statusText)
+        return res.arrayBuffer()
+      })
+      .catch((error) => { console.error('Could not fetch the trees and students', error); return null })
+    if (threaded) {
+      const worker = this.worker = new Worker(new URL('./campus.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }) => {
+        if (data === 'drawn') this.drawn()
+        else this.busy = false
+      }
+      worker.onerror = failed
+    }
+    const glb = await models
+    if (this.disposed) return
+    const setup: Setup = {
+      canvas, glb, phone: window.matchMedia('(pointer: coarse)').matches,
+      ratio: window.devicePixelRatio,
+      longHair: store.world.people.map((p) => p.gender === 'woman' || (p.gender === 'nonbinary' && p.id % 2 === 0)),
+    }
+    if (this.worker) {
+      const offscreen = canvas.transferControlToOffscreen()
+      this.worker.postMessage({ ...setup, canvas: offscreen }, glb ? [offscreen, glb] : [offscreen])
+      return
+    }
+    const { CampusRenderer } = await import('./renderer')
+    if (this.disposed) return
+    this.local = new CampusRenderer(setup)
+    await this.local.load(setup)
+    this.busy = false
+  }
+
+  private drawn = () => {
+    if (this.disposed) return
+    this.busy = false
+    this.placeLabels()
+    if (!this.first) return
+    this.first = false
+    performance.mark('campus:first-frame')
+    this.ready()
   }
 
   dispose() {
@@ -123,7 +135,8 @@ export class CampusScene {
     cancelAnimationFrame(this.raf)
     this.observer.disconnect()
     this.controls.dispose()
-    this.renderer.dispose()
+    if (this.worker) { this.worker.onerror = null; this.worker.terminate() }
+    this.local?.dispose()
     this.host.replaceChildren()
   }
 
@@ -187,7 +200,6 @@ export class CampusScene {
   }
 
   private drawPeople(time: number, dt: number) {
-    if (!this.crowd) return
     const w = store.world
     const role = new Map<number, number>()
     for (const r of w.requests) {
@@ -204,7 +216,11 @@ export class CampusScene {
       if (main.has(p.id)) continue
       const at = w.drawnPosition(p.id, w.now)
       const place = at && PLACES.find((q) => q.door.x === at.x && q.door.z === at.z)
-      if (place) here.set(place.id, [...(here.get(place.id) ?? []), p.id])
+      if (place) {
+        const group = here.get(place.id)
+        if (group) group.push(p.id)
+        else here.set(place.id, [p.id])
+      }
     }
     this.play.update(here, store.playing || store.searching() ? dt : 0) // a paused day pauses the games too
     const looks: Look[] = []
@@ -213,34 +229,33 @@ export class CampusScene {
       // Students are drawn a little larger than life so they can be seen from above.
       if (l) looks.push({ ...l, role: role.get(p.id), scale: main.has(p.id) ? 2.5 : 1.8 })
     }
-    this.crowd.update(looks, time, dt, GROUND, this.daylight.shadowAngle)
+    return this.crowd.update(looks, time, dt)
   }
 
   /** While searching, every volunteer lights up, then only the ones who could make it. */
   private drawPings(time: number) {
     const s = store.search
-    this.pings.count = 0
-    if (!s || !store.searching()) return
+    const pings: Frame['pings'] = []
+    if (!s || !store.searching()) return pings
     const t = (performance.now() - s.at) / SEARCH_MS
-    const m = new THREE.Matrix4()
     for (const id of t < 0.5 ? s.able : s.feasible) {
       const b = store.world.people[id].busy.find((x) => x.start <= store.world.now && store.world.now < x.end)
       if (b?.kind === 'arrive' || b?.kind === 'leave') continue
       const real = store.world.positionOf(id, store.world.now)
       if (!real) continue
       const playing = PLACES.some((p) => p.ground && p.door.x === real.x && p.door.z === real.z)
-      const pos = (playing && this.crowd?.at(id)) || real
+      const pos = (playing && this.crowd.at(id)) || real
       const box = PLACES.find((p) => p.door.x === pos.x && p.door.z === pos.z)?.box
       const x = box ? box.x + (((id * 37) % 100) / 100 - 0.5) * box.w * 0.8 : pos.x
       const z = box ? box.z + (((id * 61) % 100) / 100 - 0.5) * box.d * 0.8 : pos.z
       const beat = (t < 0.5 ? 1.5 : 2.7) * (1 + 0.18 * Math.sin(time * 0.012 + id))
-      this.pings.setMatrixAt(this.pings.count++, m.makeScale(beat, beat, beat).setPosition(x, box ? box.floors * 4.4 + 7 : 6, z))
+      pings.push({ x, y: box ? box.floors * 4.4 + 7 : 6, z, beat })
     }
-    this.pings.instanceMatrix.needsUpdate = true
+    return pings
   }
 
   private above(id: number, y: number) {
-    const p = this.crowd?.at(id) ?? store.world.positionOf(id, store.world.now)
+    const p = this.crowd.at(id) ?? store.world.positionOf(id, store.world.now)
     return p ? new THREE.Vector3(p.x, y, p.z) : null
   }
 
@@ -262,22 +277,6 @@ export class CampusScene {
     if (!r || !m || store.place || store.searching() || (r.status !== 'matched' && r.status !== 'active')) return []
     const shared = { path: w.people[m.helperId].busy.find((b) => b.jobId === r.id)?.path ?? [], together: true }
     return store.helping() && r.status === 'matched' ? [{ path: walk(m.origin, m.place, false), together: false }, shared] : [shared]
-  }
-
-  private drawRoute() {
-    const legs = this.legs()
-    const id = legs.map((l) => `${l.together}:${l.path.map((p) => `${p.x},${p.z}`).join(' ')}`).join('|')
-    if (id === this.routeKey) return
-    this.routeKey = id
-    this.dirty = true
-    for (const o of [...this.routes.children]) { (o as THREE.Mesh).geometry.dispose(); this.routes.remove(o) }
-    for (const { path, together } of legs) path.slice(1).forEach((p, i) => {
-      const piece = ribbon(path[i], p, together ? 2.4 : 1.1, 0.1)
-      const mesh = new THREE.Mesh(piece.geo, together ? this.routeMaterials.helper : this.routeMaterials.ink)
-      mesh.position.set(piece.x, together ? 0.55 : 0.6, piece.z)
-      mesh.rotation.y = piece.turn
-      this.routes.add(mesh)
-    })
   }
 
   // ---------- camera ----------
@@ -375,7 +374,6 @@ export class CampusScene {
     if (!w || !h) return
     this.size = { w, h }
     this.shifted = false
-    this.renderer.setSize(w, h)
     this.camera.aspect = w / h
     this.shiftView(1)
     this.free = false
@@ -388,6 +386,7 @@ export class CampusScene {
 
   private addLabel(text: string, className: string, at: () => THREE.Vector3 | null, order: number): Label {
     const el = document.createElement('div')
+    el.hidden = true
     el.className = `map-label ${className}`
     el.textContent = text
     this.host.append(el)
@@ -430,23 +429,14 @@ export class CampusScene {
 
   // ---------- loop ----------
 
-  /** On slower computers, draw fewer pixels rather than stutter. Battery savers cap pages at 30 frames a second, so only act well below that. */
-  private keepSmooth(dt: number) {
-    if (!this.crowd || this.frames++ < 40) return
-    this.slow = this.slow * 0.95 + dt * 0.05
-    const ratio = this.renderer.getPixelRatio()
-    if (this.slow > 0.04 && ratio > 0.75) {
-      this.renderer.setPixelRatio(Math.max(0.75, ratio * 0.8))
-      this.slow = 0.016
-      this.frames = 0
-    }
-  }
-
   private loop = (time: number) => {
     this.raf = requestAnimationFrame(this.loop)
+    store.frame(Math.min(0.1, (time - this.tick) / 1000))
+    this.tick = time
+    // At most one frame in flight, even if the GPU takes seconds to draw.
+    if (this.busy) return
     const dt = Math.min(0.1, (time - this.last) / 1000)
     this.last = time
-    store.frame(dt)
     if (store.version !== this.seenVersion) { this.seenVersion = store.version; this.dirty = true }
     this.shiftView(calm.matches ? 1 : 1 - Math.exp(-dt * 6))
     this.moveCamera(dt)
@@ -455,20 +445,18 @@ export class CampusScene {
     if (!store.running() && !store.searching() && !this.dirty && time - this.settledAt > 600) return
     if (this.dirty) this.settledAt = time
     this.dirty = false
-    for (const [id, group] of this.closures) {
-      const closed = store.world.routes.closed.has(id)
-      if (group.visible !== closed) { group.visible = closed; this.renderer.shadowMap.needsUpdate = true }
-    }
-    if (this.daylight.update(store.world.now)) this.renderer.shadowMap.needsUpdate = true
     this.nameLabels()
-    this.drawPeople(time, dt)
-    this.drawPings(time)
-    this.drawRoute()
-    this.haze.near = Math.max(1000, this.controls.getDistance() + 350) // keeps the campus clear when a phone zooms far out
-    this.haze.far = this.haze.near + 1600
-    this.keepSmooth(dt)
-    this.renderer.render(this.scene, this.camera)
-    this.placeLabels()
+    this.camera.updateMatrixWorld()
+    const frame: Frame = {
+      ...this.size, dt, minute: store.world.now, closed: store.world.routes.closed,
+      camera: this.camera.matrixWorld.toArray(), projection: this.camera.projectionMatrix.toArray(),
+      near: Math.max(1000, this.controls.getDistance() + 350),
+      poses: this.drawPeople(time, dt), ball: this.play.ball, shuttles: this.play.shuttles,
+      pings: this.drawPings(time), legs: this.legs(),
+    }
+    this.busy = true
+    if (this.worker) this.worker.postMessage(frame)
+    else this.local!.draw(frame, this.drawn)
   }
   private settledAt = 0
 }
