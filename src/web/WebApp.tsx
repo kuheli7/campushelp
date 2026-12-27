@@ -23,6 +23,7 @@ export function WebApp() {
         <nav aria-label="Sections">
           {TABS.map((t) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}{t === 'Help' && waiting && <i className="dot" role="img" aria-label="Someone needs you" />}</button>)}
         </nav>
+        <a href={`${import.meta.env.BASE_URL}live.html`}>Try it with friends</a>
         <a href={`${import.meta.env.BASE_URL}mobile.html`}>Phone version</a>
         <div className="bar"><TimeControls /><ViewControls /></div>
       </header>

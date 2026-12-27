@@ -113,6 +113,7 @@ export function MobileApp() {
         <h1>A step-free walk to class</h1>
         <p>Ask for someone to walk with you and carry your bag. In Help, see how the trip fits Dev’s timetable.</p>
         <p>Drag the sheet to see the route. Open Campus to close a path or How it works to match five students.</p>
+        <a className="plain" href={`${import.meta.env.BASE_URL}live.html`}>Try it with friends on real phones</a>
         <a className="plain" href={import.meta.env.BASE_URL}>Open the web version</a>
       </aside>
       <div className="phone" ref={screen}>

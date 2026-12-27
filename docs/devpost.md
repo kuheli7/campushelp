@@ -34,6 +34,10 @@ At 10 in 100, checking timetables filled about 75 in 100 requests, compared with
 
 **Also** · Meera can ask a student who passed the course to explain a topic for 30 minutes in the Library, Learning Commons or Cafeteria.
 
+## Try it with friends
+
+The simulated campus shows the idea. A separate page, Try it with friends, runs it with real people on their own phones. An organiser makes a room with real places and the walking minutes between them, including step-free minutes. Classmates join with a four-letter code and a first name. A request goes to the helper whose next class still fits, with the extra walking shown, and both phones share the same walk card. The organiser can download an anonymous log. Only first names are stored, and a room locks after two hours.
+
 ## Safety
 
 Helpers carry bags and walk with students. They never lift people, enter private rooms or treat injuries. Students can request women only.
@@ -50,7 +54,7 @@ Dijkstra’s algorithm finds routes with or without stairs. Each matching round 
 
 We test the opening walk, the takeover, the ramp closure and Dev’s offer. We also check every possible assignment in each puzzle and replay all three volunteer levels. The next step is to test both roles with classmates and check routes with students who use step-free paths.
 
-**AI use.** The app was built with AI coding tools, guided by the author’s idea and decisions. Claude Code (Anthropic) wrote the first version and the sample notes, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script, the faster first load, the request-reading and engine fixes, the phone polish and the first drafts of the docs, and helped with research, critique and code review. The demo video’s narration is spoken by Gemini text-to-speech (Google). The app itself uses plain rules and a word list to read requests. It contains no AI model.
+**AI use.** The app was built with AI coding tools, guided by the author’s idea and decisions. Claude Code (Anthropic) wrote the first version, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script, the faster first load, the request-reading and engine fixes, the phone polish, the focus on one problem, Try it with friends and the first drafts of the docs, and helped with research, critique and code review. The demo video’s narration is spoken by Gemini text-to-speech (Google). The app itself uses plain rules and a word list to read requests. It contains no AI model.
 
 ## Run locally
 

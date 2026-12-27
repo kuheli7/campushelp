@@ -13,6 +13,10 @@ Meera is on crutches and needs a step-free walk to class. CampusHelp finds a stu
 5. **Help as Dev.** Start helping, then skip to the next request. Dev can see the extra walking and his next class before accepting or declining a walk.
 6. **Follow the walk.** Preview the route on the map. Tap a building to check the step-free walking time from Meera’s location. In **Campus**, follow a request in progress or reopen a path.
 
+## Try it with friends
+
+The simulated campus shows the idea. [Try it with friends](https://kuheli7.github.io/campushelp/live.html) runs it with real people on their own phones. An organiser makes a room with real places on their campus and the walking minutes between them, including step-free minutes. Classmates join with a four-letter code and a first name. Someone asks for a walk, and the helper whose next class still fits gets the offer, with the extra walking shown. Both phones then share the same walk card. The organiser can download an anonymous log of what happened. Only first names are stored, and a room locks after two hours. Setup is in [docs/live-setup.md](docs/live-setup.md).
+
 ## How it works
 
 Try the five-student puzzle. Picking the shortest available detour for each student in order leaves Kavya without a helper. Matching the five together can cover all five. These busy moments were chosen on purpose.
@@ -49,7 +53,7 @@ The app runs in the browser. Both pages share a React 19 interface, a TypeScript
 
 ## AI use
 
-The app was built with AI coding tools, working from the author's idea and decisions. Claude Code (Anthropic) wrote the first version and the sample notes, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script for the trees and students, the faster first load, the request-reading and engine fixes, the phone polish and the first drafts of the docs, and was used for research, critique and code review. The demo video's narration is spoken by Gemini text-to-speech (Google).
+The app was built with AI coding tools, working from the author's idea and decisions. Claude Code (Anthropic) wrote the first version, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script for the trees and students, the faster first load, the request-reading and engine fixes, the phone polish, the focus on one problem, Try it with friends and the first drafts of the docs, and was used for research, critique and code review. The demo video's narration is spoken by Gemini text-to-speech (Google).
 
 ## Run locally
 
