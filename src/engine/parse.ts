@@ -10,7 +10,6 @@ export type Draft = {
   by?: number
   startAt?: number
   tooSoon: boolean
-  notesQuery?: string
   carryPerson: boolean
   topic?: Topic
   stepFree: boolean
@@ -36,20 +35,19 @@ export function parseRequest(text: string, now: number): Draft {
   const symptoms = t.replace(/\b(not (hurt|injured)|no injury)\b/g, '')
   const urgent = HURT.test(symptoms) || BREAK.test(symptoms) || (!topic && UNWELL.test(symptoms))
   const stepFree = urgent || NO_STAIRS.test(t) || /\b(crutch(es)?|wheelchair|step[- ]free|no stairs|avoid (the )?stairs)\b/.test(t)
-  const notes = t.match(/\b(notes|pdf|summary|cheat sheet)\b(?: (?:on|for|about))?\s*(.*)/)
-  const notesQuery = notes ? topic?.name ?? notes[2].replace(/[.?! ]+$/, '') : undefined
+  const notes = /\b(notes|pdf|summary|cheat sheet)\b/.test(t)
   const carryPerson = CARRY_PERSON.test(t)
   // Students also say "walk me through" when asking for an explanation.
   const intent = t.replace(/\bwalk me through\b/g, 'explain')
   const coaching = !!topic && COACHING.test(intent)
   const walk = urgent || carryPerson || !!to || WALK.test(intent)
-  const matches = Number(walk) + Number(coaching) + Number(!!notes)
+  const matches = Number(walk) + Number(coaching) + Number(notes)
   const kind = urgent ? 'help' : notes ? 'notes' : coaching && !walk ? 'coaching' : 'help'
   const time = parseTime(t, now)
   const starts = kind === 'coaching' && time?.at
   const by = starts ? undefined : time?.minutes
   return {
-    kind, notesQuery, carryPerson, by, startAt: starts ? time.minutes : undefined,
+    kind, carryPerson, by, startAt: starts ? time.minutes : undefined,
     tooSoon: kind === 'coaching' && by !== undefined && Math.ceil(now) + 1 + COACHING_MINUTES > by,
     ambiguity: matches > 1 ? 'multiple' : matches === 0 ? 'none' : undefined,
     urgent, stepFree, womenOnly: WOMEN_ONLY.test(t) || /\b(no men|a girl)\b/.test(t), topic,

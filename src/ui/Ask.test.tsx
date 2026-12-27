@@ -3,11 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseRequest } from '../engine/parse'
 import { ME } from '../engine/people'
-import { Notes } from './Notes'
 
 let s: typeof import('./store').store
 let Ask: typeof import('./Ask').Ask
-const onNotes = vi.fn()
 
 beforeEach(async () => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
@@ -21,7 +19,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  onNotes.mockClear()
 })
 
 // Drive the real form handlers without a browser. Reset the hook cursor on each render.
@@ -30,7 +27,7 @@ function composer(text = '') {
   let cursor = 0
   function render() {
     cursor = 0
-    const view = Ask({ onNotes })
+    const view = Ask()
     return typeof view.type === 'function' ? view.type(view.props) : view
   }
   useState.mockImplementation((initial: unknown) => {
@@ -47,9 +44,10 @@ function composer(text = '') {
     expect(visit(render())).toBe(true)
   }
   const field = () => render().props.children[1].props
-  if (text) field().onChange({ target: { value: text } })
+  const type = (value: string) => field().onChange({ target: { value } })
+  if (text) type(text)
   return {
-    click,
+    click, type,
     text: () => field().value as string,
     submit: () => render().props.onSubmit({ preventDefault() {} }),
     html: () => renderToStaticMarkup(render()),
@@ -59,16 +57,16 @@ function composer(text = '') {
 const useState = vi.hoisted(() => vi.fn())
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(), useState, useEffect: () => {} }))
 
-it('uses Meera’s next class and a future time after her last class', () => {
+it.each(['Carry my bag to class', 'Walk me to class, no stairs'])('uses Meera’s next class and a future time after her last class for “%s”', (label) => {
   for (const [at, to, by] of [[615, 'blockC', 660], [661, 'labs', 840], [712, 'labs', 840]] as const) {
     s.world.advance(at - s.world.now)
     const form = composer()
-    form.click('Carry my bag to class')
-    expect(parseRequest(form.text(), at)).toMatchObject({ to, by, from: s.world.placeOf(ME) ?? 'commons', tooLate: false })
+    form.click(label)
+    expect(parseRequest(form.text(), at)).toMatchObject({ kind: 'help', stepFree: true, urgent: false, to, by, from: s.world.placeOf(ME) ?? 'commons', tooLate: false })
   }
   s.world.advance(901 - s.world.now)
   const form = composer()
-  form.click('Carry my bag to class')
+  form.click(label)
   const draft = parseRequest(form.text(), 901)
   expect(draft.to).toBe('gate')
   expect(draft.by).toBeGreaterThan(901)
@@ -113,13 +111,36 @@ it('checks walking time and the arrival buffer before searching', () => {
   expect(form.html()).toMatch(/7 minutes.*later/i)
 })
 
-it('sends machine learning to the empty shelf result', () => {
-  composer('Notes on machine learning.').submit()
-  expect(onNotes).toHaveBeenCalledWith('machine learning')
-  useState.mockImplementation((initial) => [typeof initial === 'function' ? initial() : initial, vi.fn()])
-  const html = renderToStaticMarkup(<Notes query={onNotes.mock.calls[0][0]} setQuery={vi.fn()} onAsk={vi.fn()} />)
-  expect(html).toContain('No notes on this yet')
-  expect(html).not.toContain('3NF in one page')
+it('keeps the request editable and directs requests for notes to the class group', () => {
+  const form = composer('Notes on machine learning.')
+  form.submit()
+  expect(form.html()).toContain('CampusHelp is for getting to class. For notes, try your class group.')
+  expect(form.text()).toBe('Notes on machine learning.')
+  expect(s.focused()).toBeUndefined()
+  form.type('Walk me to Block C')
+  form.submit()
+  expect(s.focused()?.kind).toBe('help')
+})
+
+it('restores a walk draft after coaching and can book the example topic', () => {
+  const form = composer('Carry my bag to Block C')
+  form.click('Need a topic explained instead?')
+  expect(form.text()).toContain('transitive dependency')
+  expect(form.html()).toContain('Finish by')
+  form.click('Back to a walk')
+  expect(form.text()).toBe('Carry my bag to Block C')
+  form.click('Need a topic explained instead?')
+  form.submit()
+  expect(s.focused()).toMatchObject({ kind: 'coaching', topicId: 'normal', status: 'matched' })
+})
+
+it('prioritises typed injuries even when editing a coaching example', () => {
+  const form = composer()
+  form.click('Need a topic explained instead?')
+  form.type('I twisted my ankle')
+  expect(form.html()).toContain('call an ambulance first')
+  form.submit()
+  expect(s.focused()).toMatchObject({ kind: 'help', urgent: true, to: 'health', status: 'matched' })
 })
 
 it.each(['Carry me to Block C', 'Can someone lift me'])('offers a walk instead of posting “%s”', (text) => {

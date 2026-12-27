@@ -14,7 +14,9 @@ function reasons(r: Request, world: World, name: string): string[] {
   const p = world.people[m.helperId]
   const out: string[] = []
   if (r.topicId) out.push(`Passed ${topicById[r.topicId].course} and offers to explain ${topicById[r.topicId].name.toLowerCase()}`)
-  if (r.kind === 'help' && m.next === m.to) out.push(`Going to ${placeById[m.to].name} anyway`)
+  if (r.kind === 'help' && m.nextLabel.startsWith('class')) {
+    out.push(m.next === m.to ? `Has class in ${placeById[m.to].name} at ${clock(m.nextStart)}` : `Can still reach ${placeById[m.next].name} by ${clock(m.nextStart)}`)
+  }
   if (m.detour < 0) out.push(`They save ${mins(-m.detour)} of walking`)
   else out.push(m.detour === 0 ? 'No extra walking for them' : `${r.urgent ? '' : 'Only '}${m.detour} extra ${m.detour === 1 ? 'minute' : 'minutes'} of walking. ${m.detour > p.maxDetour ? 'Volunteers go further when someone is hurt.' : `They accept up to ${p.maxDetour}.`}`)
   if (r.urgent) out.unshift('The soonest person who can reach you')
@@ -23,7 +25,7 @@ function reasons(r: Request, world: World, name: string): string[] {
     const where = m.place === 'library' ? 'in the library' : `at ${placeById[m.place].name}`
     const wait = `You can stay ${where} until ${clock(m.start)}.`
     if (inClass) out.push(`${wait} ${name} walks over after class.`)
-    else if (m.prevLabel === 'arrives' && m.origin === 'gate' && m.prevEnd >= world.now) {
+    else if (m.prevLabel === 'arrives' && m.prevEnd >= world.now) {
       out.push(`${wait} ${name} walks from the gate at ${clock(m.prevEnd)}.`)
     }
   }
@@ -31,7 +33,8 @@ function reasons(r: Request, world: World, name: string): string[] {
   const at = world.positionOf(p.id, world.now)
   const there = at?.x === door.x && at.z === door.z
   const before = there ? `Already at the ${placeById[m.place].name}` : inClass ? `Finishes ${m.prevLabel} at ${clock(m.prevEnd)}` : m.origin === m.place ? `On the way to the ${placeById[m.place].name}` : `Coming from the ${placeById[m.origin].name}`
-  out.push(r.status === 'active' ? `Free until ${clock(m.nextStart)}` : `${before}, and is free until ${clock(m.nextStart)}`)
+  if (r.status === 'active') out.push(`Free until ${clock(m.nextStart)}`)
+  else if (m.prevLabel !== 'arrives' || m.prevEnd < world.now) out.push(`${before}, and is free until ${clock(m.nextStart)}`)
   if (r.stepFree && r.kind === 'help') out.push('Your route together has no stairs')
   if (r.womenOnly) out.push('A woman, as you asked')
   return out
@@ -87,7 +90,7 @@ export function MatchCard({ r }: { r: Request }) {
   const beforeClass = world.people[r.requesterId].busy.some((b) => b.kind === 'class' && b.start === r.deadline && b.place === m.to)
   const thanked = s.thanks.some((t) => t.requestId === r.id)
   const headline = done ? (walk ? `You reached ${placeById[m.to].name}` : `${name} finished explaining`) : active ? (walk ? `Walking with ${name}` : `${name} is explaining it`) : `${name} is coming`
-  const line = done ? `${name} helped you at ${clock(m.end)}.` : active ? `${mins(left)} left.` : wait > 0 ? `You meet in ${mins(wait)}.` : 'You meet now.'
+  const line = done ? `${name} helped you at ${clock(m.end)}.` : active ? `${mins(left)} left` : wait > 0 ? `Meet in ${wait} min` : 'Meet now'
 
   return (
     <article className="match" key={m.helperId}>
@@ -96,7 +99,7 @@ export function MatchCard({ r }: { r: Request }) {
         <span className="avatar" aria-hidden="true">{name[0]}</span>
         <div>
           <h1 role="status">{headline}</h1>
-          <p className="muted">{line} {!done && `${YEAR[helper.year - 1]}-year student.`}</p>
+          <p className="muted">{line}{!done && ` · ${YEAR[helper.year - 1]} year`}</p>
         </div>
       </div>
       {takeover?.id === r.id && takeover.helperId === m.helperId && !done && <p className="notice" role="status">{takeover.text}</p>}

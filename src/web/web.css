@@ -14,21 +14,21 @@ body { overflow: hidden; }
 
 .panel { position: absolute; z-index: 3; left: 1rem; top: 5.5rem; width: 24.5rem; max-height: calc(100dvh - 6.5rem); display: flex; flex-direction: column; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
 .panel .content { overflow-y: auto; scrollbar-width: thin; padding: 1.4rem; }
+.panel .ask-line { overflow-wrap: anywhere; white-space: normal; }
+.panel .match { gap: .75rem; }
+.panel .facts, .panel .who p, .panel .ask-line { text-wrap: pretty; }
 .panel footer { padding: .7rem 1.4rem .6rem; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); }
 .web-follow { position: absolute; z-index: 2; right: 1rem; bottom: 1rem; }
 
-/* Reading pages get more room */
+/* Matching puzzle and comparison */
 @media (min-width: 1001px) { .challenge li { grid-template-columns: 15rem 1fr; align-items: center; } .challenge li p strong { display: block; } }
-.panel.is-notes, .panel.is-proof { width: min(46rem, 58vw); }
-.is-notes .shelf { columns: 2; column-gap: 2rem; }
-.is-notes .shelf li { break-inside: avoid; border-top: 1px solid var(--line); }
-.is-proof .stack { grid-template-columns: repeat(3, 1fr); column-gap: 1.75rem; }
-.is-proof .stack > :not(.metric) { grid-column: 1 / -1; }
-.is-proof .stack > .primary { justify-self: start; }
-.is-proof .metric dd { grid-template-columns: 1fr 4.2rem; }
+.panel.is-wide { width: min(46rem, 58vw); }
+.is-wide .stack { grid-template-columns: repeat(3, 1fr); column-gap: 1.75rem; }
+.is-wide .stack > :not(.metric) { grid-column: 1 / -1; }
+.is-wide .stack > .primary { justify-self: start; }
+.is-wide .metric dd { grid-template-columns: 1fr 4.2rem; }
 
 @media (max-width: 1000px) {
   .topbar a { display: none; }
-  .is-notes .shelf { columns: 1; }
-  .is-proof .stack { grid-template-columns: 1fr; }
+  .is-wide .stack { grid-template-columns: 1fr; }
 }

@@ -6,12 +6,11 @@ import { useTabs } from '../ui/Tabs'
 const ICONS: Record<Tab, string> = {
   Ask: 'M4 4h12v9H9.500L6 16v-3H4z',
   Help: 'M10 16.500S3.500 12.700 3.500 8.200A3.400 3.400 0 0 1 10 6.600a3.400 3.400 0 0 1 6.500 1.600c0 4.500-6.500 8.300-6.500 8.300z',
-  Notes: 'M5 3h7l3 3v11H5zM8 9h4M8 12.500h4',
   Campus: 'M10 17s5-4.700 5-8.500a5 5 0 0 0-10 0C5 12.300 10 17 10 17zM10 10a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z',
-  Proof: 'M4 16h12M6 13V9M10 13V4M14 13V7',
+  'How it works': 'M4 16h12M6 13V9M10 13V4M14 13V7',
 }
 /** How much of the screen the sheet covers at each stop. */
-const STOPS = { low: 0.2, middle: 0.6, high: 0.9 }
+const STOPS = { low: 0.2, middle: 0.64, high: 0.9 }
 type Stop = keyof typeof STOPS
 const stops = Object.keys(STOPS) as Stop[]
 
@@ -104,15 +103,16 @@ export function MobileApp() {
   const open = (t: Tab) => {
     if (t === tab) return setStop(stop === 'low' ? 'middle' : 'low')
     setTab(t)
-    setStop(t === 'Notes' || t === 'Proof' ? 'high' : 'middle')
+    setStop(t === 'How it works' ? 'high' : 'middle')
   }
 
   return (
     <div className="stage">
       <aside className="stage-note">
         <strong className="brand">CampusHelp</strong>
-        <h1>The phone version</h1>
-        <p>This is what students see on their phones. Drag the sheet up or down, and use the tabs at the bottom.</p>
+        <h1>A step-free walk to class</h1>
+        <p>Ask for someone to walk with you and carry your bag. In Help, see how the trip fits Dev’s timetable.</p>
+        <p>Drag the sheet to see the route. Open Campus to close a path or How it works to match five students.</p>
         <a className="plain" href={import.meta.env.BASE_URL}>Open the web version</a>
       </aside>
       <div className="phone" ref={screen}>
@@ -121,7 +121,7 @@ export function MobileApp() {
           <div className="bar"><TimeControls /></div>
           <div className="bar"><ViewControls /></div>
         </div>
-        <main className={`sheet ${drag === null ? '' : 'is-dragging'}`} style={{ height: `${(drag ?? STOPS[stop]) * 100}%` }}>
+        <main className={`sheet ${drag === null ? '' : 'is-dragging'}`} data-stop={stop} style={{ height: `${(drag ?? STOPS[stop]) * 100}%` }}>
           <div className="sheet-grip">
             <button className="handle" aria-label={stop === 'high' ? 'Make the sheet smaller' : 'Make the sheet bigger'} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={() => setDrag(null)} onClick={tap}><i /></button>
             {stop !== 'high' && <FollowButton />}
@@ -136,7 +136,8 @@ export function MobileApp() {
                 const input = form?.querySelector('textarea')
                 if (!panel || !details || !form || !input || form.offsetHeight <= panel.clientHeight) return
                 // Keep the sentence visible too when the shorter form fits.
-                const end = form.offsetTop + form.offsetHeight
+                const submit = form.querySelector<HTMLElement>('.primary')!
+                const end = submit.offsetTop + submit.offsetHeight
                 const first = end - input.offsetTop + 12 <= panel.clientHeight ? input : details
                 panel.scrollTop = first.offsetTop - panel.offsetTop - 6
               })

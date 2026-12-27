@@ -27,7 +27,7 @@ export function Challenge() {
   return (
     <section className="challenge">
       <h2>Can you match them better?</h2>
-      <p className="muted">It’s {clock(puzzle.now)} on a simulated day and five students need someone. Give each of them a volunteer. Each volunteer can only go once.</p>
+      <p className="muted">It’s {clock(puzzle.now)} and five students need a walk to class. Each volunteer can go once. The minutes show extra walking.</p>
       <ol>
         {puzzle.rows.map((r, i) => {
           const engine = puzzle.best[i]
@@ -55,7 +55,7 @@ export function Challenge() {
         </div>
       ) : (
         <div className="verdict">
-          <p role="status"><strong>{won ? 'You found the best answer.' : mine.helped < best.helped ? `You helped ${NUMBER[mine.helped]}. CampusHelp helps ${NUMBER[best.helped]}.` : `You both helped ${NUMBER[best.helped]}, but CampusHelp saves ${mine.extra - best.extra} minutes of walking.`}</strong> {won ? `Helping ${NUMBER[best.helped]} with ${best.extra} extra minutes is as good as it gets.` : `Its choices are outlined in yellow: ${best.extra} extra minutes in total.`} It solves every open request together like this, every simulated minute.</p>
+          <p role="status"><strong>{won ? 'You found the best answer.' : mine.helped < best.helped ? `You helped ${NUMBER[mine.helped]}. CampusHelp helps ${NUMBER[best.helped]}.` : `You both helped ${NUMBER[best.helped]}, but CampusHelp saves ${mine.extra - best.extra} minutes of walking.`}</strong> {won ? `Helping ${NUMBER[best.helped]} with ${best.extra} extra minutes is as good as it gets.` : `The choices outlined in yellow add ${best.extra} minutes of walking in total.`} CampusHelp considers the group together.</p>
           <div className="row"><button className="primary" onClick={next}>Try another five</button>{!won && <button className="plain" onClick={() => setChecked(false)}>Change my picks</button>}</div>
         </div>
       )}

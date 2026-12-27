@@ -8,10 +8,9 @@ import { DAY_END, type NewRequest } from '../engine/world'
 import { MatchCard } from './MatchCard'
 import { store, useStore } from './store'
 
-type Kind = 'help' | 'coaching' | 'notes'
-type Edits = Partial<{ kind: Kind; from: PlaceId; to: PlaceId; by: number; topicId: string; stepFree: boolean; urgent: boolean; womenOnly: boolean }>
+type Edits = Partial<{ from: PlaceId; to: PlaceId; by: number; topicId: string; stepFree: boolean; urgent: boolean; womenOnly: boolean }>
 
-export function Ask({ onNotes }: { onNotes: (query: string) => void }) {
+export function Ask() {
   const s = useStore()
   const { world, focusId } = s
   const mine = world.requests.filter((r) => r.mine).reverse()
@@ -42,29 +41,29 @@ export function Ask({ onNotes }: { onNotes: (query: string) => void }) {
       </div>
     )
   }
-  return <Composer onNotes={onNotes} onSent={() => setComposing(false)} onBack={current ? () => setComposing(false) : undefined} />
+  return <Composer onSent={() => setComposing(false)} onBack={current ? () => setComposing(false) : undefined} />
 }
 
-function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => void; onSent: () => void; onBack?: () => void }) {
+function Composer({ onSent, onBack }: { onSent: () => void; onBack?: () => void }) {
   const { world } = useStore()
   const [text, setText] = useState('')
   const [edits, setEdits] = useState<Edits>({})
+  const [walkDraft, setWalkDraft] = useState<{ text: string; edits: Edits } | null>(null)
   const [error, setError] = useState('')
   const me = world.people[ME]
   const next = me.busy.find((b) => b.kind === 'class' && b.start > world.now)
   const here = world.placeOf(ME) ?? world.nextStop(ME) ?? 'library'
   const currentClass = me.busy.find((b) => b.kind === 'class' && b.start <= world.now && b.end > world.now)
   const exampleBy = next?.start ?? Math.min((currentClass?.end ?? Math.floor(world.now)) + 30, me.busy.at(-1)!.start)
+  const trip = `from ${placeById[here].name} to ${placeById[next?.place ?? 'gate'].name} by ${clock(exampleBy)}`
   const examples = [
-    { short: 'Carry my bag to class', text: `I’m on crutches. Carry my bag from ${placeById[here].name} to ${placeById[next?.place ?? 'gate'].name} by ${clock(exampleBy)}` },
-    { short: 'I’m hurt', text: 'I twisted my ankle. Walk me to the health centre' },
-    { short: 'Explain a topic to me', text: 'I don’t get transitive dependency' },
-    { short: 'Find notes', text: 'Notes on recursion' },
+    { short: 'Carry my bag to class', text: `I’m on crutches. Carry my bag ${trip}` },
+    { short: 'Walk me to class, no stairs', text: `Walk me ${trip}, no stairs` },
   ]
 
   // The sentence fills in the details. Anything the student changes by hand wins.
   const read = parseRequest(text, world.now)
-  const kind = edits.kind ?? read.kind
+  const kind = walkDraft && read.ambiguity === 'none' ? 'coaching' : read.kind
   const to = edits.to ?? read.to ?? next?.place ?? 'blockC'
   const from = edits.from ?? read.from ?? (to === here ? (here === 'library' ? 'commons' : 'library') : here)
   const urgent = kind === 'help' && (edits.urgent ?? read.urgent)
@@ -81,12 +80,23 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   useEffect(() => { store.setPreview(showRoute ? { from, to, stepFree } : null) }, [showRoute, from, to, stepFree])
   useEffect(() => () => store.setPreview(null), [])
   const edit = (e: Edits) => { setEdits((old) => ({ ...old, ...e })); setError('') }
+  const switchForm = () => {
+    if (kind === 'coaching' || walkDraft) {
+      setText(walkDraft?.text ?? '')
+      setEdits(walkDraft?.edits ?? {})
+      setWalkDraft(null)
+    } else {
+      setWalkDraft({ text, edits })
+      setText('I don’t get transitive dependency')
+      setEdits({})
+    }
+    setError('')
+  }
 
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!started) return setError('Write what you need first.')
-    if (read.carryPerson) return
-    if (kind === 'notes') return onNotes(read.notesQuery ?? read.topic?.name ?? text.trim())
+    if (read.carryPerson || kind === 'notes') return
     if (kind === 'help' && from === to) return setError('Pick two different places.')
     if (world.goneHome()) return
     if (urgent) {
@@ -106,7 +116,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
       if (earliest + walk > finishBy(request)) {
         return setError(`The walk takes ${walk} ${walk === 1 ? 'minute' : 'minutes'}. Allow ${ARRIVAL_BUFFER} more to get inside. Pick a later time.`)
       }
-    } else if (!exact && (edits.by || edits.kind ? earliest + duration > by : read.tooSoon)) {
+    } else if (!exact && (edits.by || walkDraft ? earliest + duration > by : read.tooSoon)) {
       return setError(`A ${duration}-minute session can’t finish by ${clock(by)}. Pick ${clock(earliest + duration)} or later.`)
     }
     if (!world.fitsMyDay(request)) {
@@ -121,32 +131,28 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   return (
     <form onSubmit={send} className="stack">
       <div>
-        <h1><label htmlFor="need">What do you need, Meera?</label></h1>
-        <p className="muted">{next ? `Your next class is at ${clock(next.start)} in ${placeById[next.place].name}.` : 'You have no more classes today.'}</p>
+        <h1><label htmlFor="need">{kind === 'coaching' ? 'Which topic, Meera?' : 'Need a walk to class, Meera?'}</label></h1>
+        {kind !== 'coaching' && <p>Someone going your way walks with you and carries your bag, and still makes their own class.</p>}
+        <p className="muted">{next ? `Next class in ${placeById[next.place].name} at ${clock(next.start)}.` : 'You have no more classes today.'}</p>
       </div>
       <textarea id="need" rows={3} value={text} onChange={(e) => { setText(e.target.value); setError('') }} placeholder="Say it in your own words"
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
-      {!started && (
+      {!started && kind === 'help' && (
         <div className="examples">
-          <p className="muted">Try one</p>
           {examples.map((x) => <button type="button" key={x.short} onClick={() => { setEdits({}); setText(x.text); setError('') }}>{x.short}</button>)}
         </div>
       )}
-      {started && (
+      {kind === 'notes' && <p role="status">CampusHelp is for getting to class. For notes, try your class group.</p>}
+      {started && kind !== 'notes' && (
         <div className="details">
           {read.carryPerson ? (
             <p className="safety" role="status">Volunteers walk with you and carry your things. They never lift or carry people.</p>
-          ) : read.ambiguity && (
+          ) : !read.urgent && !walkDraft && read.ambiguity && (
             <p className="muted" role="status">
               {read.ambiguity === 'multiple' ? 'This sounds like more than one kind of help.' : 'We couldn’t tell what kind of help you need.'}
-              {' '}Check the choice below before you continue.
+              {' '}Check the walk details before you continue.
             </p>
           )}
-          <div className="segments" role="radiogroup" aria-label="Kind of help">
-            {([['help', 'Walk with me'], ['coaching', 'Explain it'], ['notes', 'Notes']] as const).map(([k, label]) => (
-              <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => edit({ kind: k })} /><span>{label}</span></label>
-            ))}
-          </div>
           {kind === 'help' && (
             <div className="trip">
               <label><span>From</span><PlaceSelect value={from} onChange={(p) => edit({ from: p })} /></label>
@@ -158,27 +164,24 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
               <select value={topicId} onChange={(e) => edit({ topicId: e.target.value })}>{TOPICS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
             </label>
           )}
-          {kind !== 'notes' && (
-            <>
-              {urgent ? <p className="safety"><strong>We’ll find the soonest person.</strong> Volunteers can walk with you, not treat you. If it’s serious, call an ambulance first.</p> : <label className="line"><span>{kind === 'help' ? 'Be there by' : exact ? 'Start at' : 'Finish by'}</span>
-                <select value={by} onChange={(e) => edit({ by: Number(e.target.value) })}>{times.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
-              </label>}
-              <div className="toggles">
-                {kind === 'help' && <label><input type="checkbox" checked={urgent} onChange={(e) => edit({ urgent: e.target.checked })} /><span>I’m hurt</span></label>}
-                <label><input type="checkbox" checked={stepFree} disabled={me.stepFree} onChange={(e) => edit({ stepFree: e.target.checked })} /><span>No stairs</span></label>
-                <label><input type="checkbox" checked={womenOnly} onChange={(e) => edit({ womenOnly: e.target.checked })} /><span>Women only</span></label>
-              </div>
-            </>
-          )}
+          {urgent ? <p className="safety"><strong>We’ll find the soonest person.</strong> Volunteers can walk with you, not treat you. If it’s serious, call an ambulance first.</p> : <label className="line"><span>{kind === 'help' ? 'Be there by' : exact ? 'Start at' : 'Finish by'}</span>
+            <select value={by} onChange={(e) => edit({ by: Number(e.target.value) })}>{times.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
+          </label>}
+          <div className="toggles">
+            {kind === 'help' && <label><input type="checkbox" checked={urgent} onChange={(e) => edit({ urgent: e.target.checked })} /><span>I’m hurt</span></label>}
+            <label><input type="checkbox" checked={stepFree} disabled={me.stepFree} onChange={(e) => edit({ stepFree: e.target.checked })} /><span>No stairs</span></label>
+            <label><input type="checkbox" checked={womenOnly} onChange={(e) => edit({ womenOnly: e.target.checked })} /><span>Women only</span></label>
+          </div>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
         {read.carryPerson
-          ? <button type="button" className="primary grow" onClick={() => { setText(offerWalk(text)); edit({ kind: 'help' }) }}>Walk with me</button>
-          : <button className="primary grow">{kind === 'notes' && started ? 'Search notes' : 'Find someone'}</button>}
+          ? <button type="button" className="primary grow" onClick={() => { setText(offerWalk(text)); setWalkDraft(null); setError('') }}>Walk with me</button>
+          : <button className="primary grow" disabled={kind === 'notes'}>Find someone</button>}
         {onBack && <button type="button" className="plain" onClick={onBack}>Back</button>}
       </div>
+      <button type="button" className="quiet" onClick={switchForm}>{kind === 'coaching' || walkDraft ? 'Back to a walk' : 'Need a topic explained instead?'}</button>
     </form>
   )
 }

@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PLACES } from './campus'
-import { askerSlots } from './match'
+import { askerSlots, bestOption, COACHING_MINUTES } from './match'
+import { parseRequest } from './parse'
 import { ME, VOLUNTEER } from './people'
 import { topicById } from './topics'
 import { World, type NewRequest } from './world'
@@ -73,15 +74,64 @@ it('sends an opted-in Dev immediately when only he can help with the injury', ()
   expect(w.job()?.match?.start).toBe(619)
 })
 
-it('shows who took the staged injury and keeps the next ordinary offer for Dev', async () => {
+it('fits four volunteers, takes over immediately and replans the step-free walk when the ramp closes', async () => {
   const s = await demoStore()
+  const w = s.world
+  expect(w.now).toBe(615)
+  const r = s.ask(bag)
+  const first = r.match!
+  expect(first.feasible.length).toBeGreaterThanOrEqual(3)
+  expect(w.people[first.helperId].name).toBe('Fatima R.')
+  expect(first).toMatchObject({ start: 643, end: 650, next: 'blockC', nextStart: 660, detour: 3 })
+  s.cancelHelper(r.id)
+  expect(r.confirmedAt).toBe(615)
+  expect(r.match?.helperId).not.toBe(first.helperId)
+  expect(r.match).toMatchObject({ start: 645, end: 652 })
+  expect(s.takeover?.text).toContain('Yash is taking over')
+  s.setClosed('ramp', true)
+  expect(r.rematches).toBe(2)
+  expect(r.match).toMatchObject({ start: 638, end: 647 })
+  expect(w.routes.get(r.from, r.to, r.stepFree)?.usesStairs).toBe(false)
+  expect(s.notice).toContain('1 upcoming match was replanned')
+  expect(s.takeover?.text).toContain('Arjun is taking over at 10:38 am')
+})
+
+it('sends someone faster than Dev for the staged injury and offers Dev a walk within 45 minutes', async () => {
+  const s = await demoStore()
+  const w = s.world
+  const now = w.now
+  // Compare against the same timetables before the injury reserves the student's time.
+  const before = w.people.map((p) => ({ ...p }))
   s.startHelping()
-  expect(s.helpNotice).toContain('Farhan')
-  expect(s.helpNotice).toContain('10:16 am')
+  const injury = w.requests.at(-1)!
+  expect(injury.urgent).toBe(true)
+  const slots = askerSlots(before[injury.requesterId], injury, now, w.routes)
+  const dev = bestOption(before[VOLUNTEER], slots, injury, now, w.routes)!
+  expect(dev.start).toBe(620)
+  expect(injury.match!.start).toBeLessThan(dev.start)
+  expect(injury.match!.helperId).not.toBe(VOLUNTEER)
+  expect(s.helpNotice).toBe('Divya is hurt. Ananya can get there first, at 10:16 am.')
   s.nextOffer()
-  expect(s.world.now).toBe(652)
-  expect(s.world.offer?.request.topicId).toBe('recursion')
-  expect(s.world.offer?.until).toBe(657)
+  expect(w.now - now).toBeLessThanOrEqual(45)
+  expect(w.now).toBe(633)
+  const { request, option, until } = w.offer!
+  expect(w.people[request.requesterId].name).toBe('Priya N.')
+  expect(request.urgent).toBeFalsy()
+  expect(request).toMatchObject({ kind: 'help', stepFree: true, from: 'library', to: 'labs' })
+  expect(option).toMatchObject({ start: 635, end: 639, nextStart: 720 })
+  expect(until).toBe(638)
+})
+
+it('finds a coach for the transitive dependency example on the opening day', async () => {
+  const { world } = await demoStore()
+  const title = 'I don’t get transitive dependency'
+  const draft = parseRequest(title, world.now)
+  expect(draft.kind).toBe('coaching')
+  const r = world.post({ ...bag, title, kind: 'coaching', topicId: draft.topic!.id, duration: COACHING_MINUTES, deadline: 1020 })
+  expect(r.match).toMatchObject({ place: 'commons', start: 772, end: 802 })
+  const coach = world.people[r.match!.helperId]
+  expect(coach.name).toBe('Imran R.')
+  expect(coach.teaches).toContain('normal')
 })
 
 it('reports a failed ramp rematch separately from a replacement', () => {
@@ -120,7 +170,7 @@ it('allows four step-free minutes from coaching to Block C even without a reques
 it('replaces Ask with Restart the day when Meera goes home at 3:58', async () => {
   const s = await demoStore()
   const { Ask } = await import('../ui/Ask')
-  const render = () => renderToStaticMarkup(createElement(Ask, { onNotes: () => {} }))
+  const render = () => renderToStaticMarkup(createElement(Ask))
   s.world = new World({ ...opening, startAt: 957, requests: 0 })
   expect(render()).toContain('Find someone')
   const r = s.ask({ ...bag, deadline: 1020 })

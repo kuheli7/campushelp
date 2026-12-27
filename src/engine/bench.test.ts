@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
+import readme from '../../README.md?raw'
+import devpost from '../../docs/devpost.md?raw'
 import { runDay, STRATEGIES } from './bench'
 
-it('compares all four methods on the first default Proof day', () => {
+it('compares all four methods on the first day in How it works', () => {
   const scores = Object.fromEntries(STRATEGIES.map((s) => [s, runDay(1001, s, 0.1, 60)]))
   expect(scores).toEqual({
     askAround: { filled: 43, total: 60, detour: 112, wait: 349 },
@@ -11,3 +13,33 @@ it('compares all four methods on the first default Proof day', () => {
   })
   expect(scores.together.filled).toBeGreaterThanOrEqual(scores.greedy.filled)
 }, 30_000)
+
+// The existing worker counts days from one (1001–1030). Check the specified
+// 1000–1029 window too, reusing the 29 days they have in common.
+it.each([5, 10, 20])('checks the 30-day fill-rate claim with %i walk volunteers in 100', (level) => {
+  const days = Array.from({ length: 31 }, (_, i) =>
+    STRATEGIES.map((strategy) => runDay(1000 + i, strategy, level / 100, 60)))
+  for (const start of [0, 1]) {
+    const window = days.slice(start, start + 30)
+    const [nearest, ...aware] = STRATEGIES.map((_, i) => {
+      expect(window.reduce((sum, day) => sum + day[i].total, 0)).toBe(1800)
+      return window.reduce((sum, day) => sum + day[i].filled, 0)
+    })
+    // 18 requests are one percentage point. Compare before rounding for display.
+    for (const [i, filled] of aware.entries()) {
+      if (level === 5 && STRATEGIES[i + 1] === 'greedy') {
+        // The only exception to five points, just short of the required 90.
+        expect(filled - nearest).toBe(start === 0 ? 89 : 87)
+      } else {
+        expect((filled - nearest) / 18).toBeGreaterThanOrEqual(5)
+      }
+    }
+    expect((Math.max(...aware) - Math.min(...aware)) / 18).toBeLessThanOrEqual(1.5)
+    if (start === 1) {
+      const rates = [nearest, ...aware].map((count) => `${(count / 18).toFixed(1)}%`)
+      const row = `| ${level} in 100 | ${rates.join(' | ')} |`
+      expect(readme).toContain(row)
+      expect(devpost).toContain(row)
+    }
+  }
+}, 180_000)

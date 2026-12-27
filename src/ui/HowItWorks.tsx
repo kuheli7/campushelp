@@ -28,7 +28,7 @@ const METRICS: { title: string; counts?: boolean; better: string; value: (s: Sco
   { title: 'Time to find someone', better: 'lower is better', value: (s) => s.wait / s.filled, show: (n) => `${n.toFixed(1)} min` },
 ]
 
-export function Proof() {
+export function HowItWorks() {
   const [share, setShare] = useState(0.1)
   const [result, setResult] = useState<BenchUpdate | null>(null)
   const [running, setRunning] = useState(false)
@@ -72,7 +72,8 @@ export function Proof() {
 
   return (
     <div className="stack">
-      <h1>Does the matching help?</h1>
+      <h1>How matching works</h1>
+      <p>In 30 simulated days, checking timetables filled about 5 to 9 more requests per 100 than asking the nearest person. On ordinary days, matching everyone together added little over simpler timetable checks. Try the puzzle to see when it matters on a busy campus.</p>
       <Challenge />
       <h2>Now try it on whole days</h2>
       <p>We replay {DAYS} simulated days with {REQUESTS} requests each. All four methods get the same students, timetables and requests.</p>
@@ -109,9 +110,9 @@ export function Proof() {
       <section className="card">
         <h2>What this does and doesn’t show</h2>
         <p>Every student, timetable and request here is made up. The results compare matching methods. They don’t show that real students would use this.</p>
-        <p>Students who offer coaching are counted separately, so the number who can help with something is about twice the figure you choose.</p>
+        <p>The setting controls how many students volunteer for walks. The replay also includes injuries and coaching. Students can offer coaching separately.</p>
         <p>“Ask the nearest person” waits three minutes for each reply. “Closest available” checks timetables and picks the nearest available helper for each request.</p>
-        <p>Greedy and CampusHelp use the same checks and costs for walking and waiting. Greedy picks the lowest-cost helper for each request in turn. CampusHelp assigns all open requests together.</p>
+        <p>Greedy and CampusHelp use the same checks and costs for walking and waiting. Greedy picks the lowest-cost helper for each request in turn. CampusHelp matches one open request per student together in each round.</p>
         <p>When many requests compete for a few volunteers, assigning everyone at once can save the only suitable helper for someone who has no other options. The five-student puzzles were picked to show those busy moments.</p>
       </section>
     </div>

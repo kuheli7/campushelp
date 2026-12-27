@@ -6,7 +6,7 @@ Allow 15 minutes per person. Invite 3 to 5 classmates and run each session separ
 
 Read this aloud.
 
-> I’m testing CampusHelp. You can’t get this wrong. The college, students, timetables, requests and credits are all made up. Nobody will receive a real request. Please use the situations I give you and leave out personal details. Say what you’re looking for and what you expect to happen. You can skip a task or stop at any time. May I take anonymous notes?
+> I’m testing CampusHelp. You can’t get this wrong. The college, students, timetables and requests are all made up. Nobody will receive a real request. Please use the situations I give you and leave out personal details. Say what you’re looking for and what you expect to happen. You can skip a task or stop at any time. May I take anonymous notes?
 
 ## Five tasks in ten minutes
 

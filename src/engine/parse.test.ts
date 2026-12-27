@@ -61,10 +61,6 @@ describe('reading student requests', () => {
     expect(parseRequest('Explain recursion by 10:46.', 615)).toMatchObject({ tooSoon: false })
   })
 
-  it('keeps unknown notes topics for the shelf', () => {
-    expect(parseRequest('Notes on machine learning.', 615)).toMatchObject({ kind: 'notes', notesQuery: 'machine learning' })
-  })
-
   it.each(['Carry me to Block C', 'Can someone lift me'])('flags “%s” for a safe alternative', (text) => {
     expect(parseRequest(text, 615)).toMatchObject({ carryPerson: true })
     expect(parseRequest('Carry my bag to Block C', 615)).toMatchObject({ carryPerson: false })
