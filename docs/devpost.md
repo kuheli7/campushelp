@@ -1,0 +1,51 @@
+# CampusHelp
+
+Live demo: LINK
+
+Video: LINK
+
+## Inspiration
+
+Meera is on crutches. She has a bag to carry, a class in Block C at eleven and a choice between stairs and a longer walk. Who else in the library is heading her way?
+
+That question inspired CampusHelp for the “Tech for Student & Community Life” theme at Cosmo Hacks 2026. The idea is to make it easier to ask for a small favour, even when you don’t know the person who could help.
+
+## What it does
+
+CampusHelp runs in the browser. The college, students, timetables, requests and credits are all simulated.
+
+As Meera, you describe what you need in your own words. You can correct the meeting point, destination and deadline, ask for a route without stairs or choose to match only with women. The map previews the walk. Once you send the request, you can see who’s coming and why the trip fits their day.
+
+As Dev, a volunteer, you can see how much extra walking a request involves before you say yes or no.
+
+Back in Ask, Meera can arrange coaching with a student who knows the topic. They meet in the library, the Learning Commons or the cafeteria. Seniors can share their own notes for free or for pretend credits.
+
+## How we built it
+
+A seed generates the same simulated day each time. Students have classes and places they spend their breaks. Requests come from gaps in their timetables. A Blender script created the trees and student models. Code draws the buildings and textures.
+
+Dijkstra’s algorithm finds the shortest walking routes, including separate step-free routes. We check whether both students can meet, finish in time and reach their next commitments. The Hungarian algorithm then picks the set of matches with the lowest total cost for the open requests in each round. Urgent requests take priority. For ordinary requests, the aim is to help as many people as possible, then keep detours and waits short.
+
+The Proof tab turns a deliberately busy moment into a puzzle. You assign volunteers to five students by hand. For a broader comparison, a background worker replays the same 30 simulated days for three methods. It compares asking the nearest person, matching one request at a time and matching requests together.
+
+**AI use.** Claude Code (Anthropic) wrote most of the code and the sample notes, guided by the author’s idea and decisions. Codex (OpenAI) wrote the Blender script and helped with research, critique and code review. The app itself uses plain rules and a word list to read requests. It contains no AI model.
+
+## Challenges we ran into
+
+A volunteer can be free for the whole walk and still miss class afterwards. We had to count the trip from the drop-off point to the next lecture. Closing a ramp raised another problem. The app has to reconsider upcoming walks while letting people already on their way finish their route.
+
+## Accomplishments we're proud of
+
+If a helper cancels, Meera keeps her request. The app rules out that volunteer and looks again straight away. She can see who’s taking over without typing another word. If nobody else is free, the app tells her.
+
+## What we learned
+
+The first puzzle shows how a sensible choice for one student can leave another with nobody. The longer replay lets us compare requests filled, extra walking and time to find a match. It can’t tell us whether students would feel comfortable asking a stranger for help.
+
+## What's next
+
+We’ll ask classmates to try both roles and show us where they hesitate. We’d also like to walk the routes with students who use step-free paths before adapting the map to a real campus.
+
+## Built with
+
+React, TypeScript, Vite, Three.js and Blender.
