@@ -6,11 +6,11 @@ import type { Request } from '../engine/types'
 import { DAY_END, World, type NewRequest } from '../engine/world'
 
 const START = 10 * 60 + 15 // Meera is in the library, with class at 11:00
-const SEED = 15 // which simulated day the app opens on
+const SEED = 2031 // which simulated day the app opens on
 const RATE = { normal: 0.4, fast: 4 } // campus minutes per second
 const READING = 0.25 // while a request waits for your answer, time slows down so you can read it
 const STILL_LOOKING = 'No one else is free yet. We’re still looking.'
-export const TABS = ['Ask', 'Help', 'Notes', 'Campus', 'Proof'] as const
+export const TABS = ['Ask', 'Help', 'Campus', 'How it works'] as const
 export type Tab = (typeof TABS)[number]
 export const SEARCH_MS = 2000
 export type Thanks = { requestId: number; helper: string; text: string }
@@ -195,6 +195,8 @@ class Store {
     this.emit()
   }
   setClosed(id: ClosureId, closed: boolean) {
+    const request = this.requested()
+    const before = request?.match
     const { replaced, waiting } = this.world.setClosed(id, closed)
     this.watchJob()
     const what = id === 'ramp' ? 'The ramp' : 'The path to Block B'
@@ -202,6 +204,16 @@ class Store {
     if (replaced) changes.push(`${replaced} upcoming ${replaced === 1 ? 'match was' : 'matches were'} replanned.`)
     if (waiting) changes.push(`${waiting} ${waiting === 1 ? 'request is' : 'requests are'} still open. ${STILL_LOOKING}`)
     this.notice = `${what} is ${closed ? 'closed' : 'open again'}. ${changes.join(' ') || 'No upcoming matches needed changing.'}`
+    if (request && before && before !== request.match) {
+      const after = request.match
+      this.takeover = null
+      if (after) {
+        const name = displayName(this.world, after.helperId, [before.helperId, ...request.excluded])
+        const action = before.helperId === after.helperId ? 'can still meet you' : 'is taking over'
+        const text = `${what} is ${closed ? 'closed' : 'open again'}. ${name} ${action} at ${clock(after.start)}.`
+        this.takeover = { id: request.id, helperId: after.helperId, text }
+      }
+    }
     this.emit()
   }
   setPreview(p: Preview | null) {

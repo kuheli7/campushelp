@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { NewRequest } from '../engine/world'
+import { World, type NewRequest } from '../engine/world'
 import type { Request } from '../engine/types'
 
 const bag: NewRequest = { kind: 'help', title: 'Carry my bag', from: 'library', to: 'blockC', deadline: 660, duration: 0, stepFree: true, womenOnly: false }
@@ -23,6 +23,7 @@ afterEach(() => {
 })
 
 it('distinguishes the two Imrans throughout the takeover card', () => {
+  s.world = new World({ seed: 15, startAt: 615, withVolunteer: true })
   // Give the original three volunteers time to reach the earlier, buffered meeting.
   for (const p of s.world.people) {
     p.helps = [150, 198, 3].includes(p.id)

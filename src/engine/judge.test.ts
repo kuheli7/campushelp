@@ -9,17 +9,16 @@ import { World, type NewRequest } from './world'
 
 const opening = { seed: 15, startAt: 615, withVolunteer: true }
 
-it('keeps displaced bookings in the Proof denominator for every method', () => {
+it('keeps displaced bookings in the comparison denominator for every method', () => {
   expect(STRATEGIES.map((s) => runDay(1018, s, 0.1, 60).total)).toEqual([60, 60, 60, 60])
 }, 30_000)
 
-it.each([['README', readme], ['Devpost', devpost]])('%s describes the matching limits and browser-only notes', (_, page) => {
+it.each([['README', readme], ['Devpost', devpost]])('%s describes step-free walks and the matching limits', (_, page) => {
+  expect(page.split(/\r?\n\r?\n/)[1]).toMatch(/step-free.*class/i)
   expect(page).toMatch(/one open request per (student|person)/i)
   expect(page).toMatch(/waiting for a volunteer’s reply/i)
   expect(page).toMatch(/ordinary bookings/i)
-  expect(page).toMatch(/pretend credits.*this browser/i)
-  expect(page).toMatch(/nothing (moves|passes|is transferred) between students/i)
-  expect(page).toMatch(/\d+ (?:out of|in) 100.*nearest person/i)
+  expect(page).toMatch(/10 in 100/)
   expect(page).toMatch(/within one percentage point/i)
 })
 

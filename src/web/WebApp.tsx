@@ -3,7 +3,7 @@ import { CampusMap, FollowButton, TimeControls, ViewControls } from '../ui/Campu
 import { store, TABS, useStore } from '../ui/store'
 import { useTabs } from '../ui/Tabs'
 
-/** The laptop page: a bar across the top and a panel beside the campus. Notes and Proof get a wider panel. */
+/** The laptop page gives the puzzle and comparison charts a wider panel. */
 export function WebApp() {
   const { tab, setTab, content } = useTabs()
   const waiting = useStore().world.offer && tab !== 'Help'
@@ -26,7 +26,7 @@ export function WebApp() {
         <a href={`${import.meta.env.BASE_URL}mobile.html`}>Phone version</a>
         <div className="bar"><TimeControls /><ViewControls /></div>
       </header>
-      <main ref={panel} className={`panel is-${tab.toLowerCase()}`}>
+      <main ref={panel} className={tab === 'How it works' ? 'panel is-wide' : 'panel'}>
         {content}
         <footer>A simulated campus. Everyone here is made up.</footer>
       </main>

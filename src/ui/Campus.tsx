@@ -12,19 +12,19 @@ export function Campus() {
   if (place) return <div className="stack"><PlaceCard id={place} /></div>
   return (
     <div className="stack">
-      <h1>Around campus today</h1>
-      <p>{world.requests.length} requests so far: {done} finished, {live.length} in progress, {missed} not filled.</p>
-      <ul className="legend"><li>Needs help</li><li className="k-help">Helping</li></ul>
-      <section>
-        <h2>Take a look around</h2>
-        <div className="chips">{PLACES.map((p) => <button key={p.id} onClick={() => store.visit(p.id)}>{p.name}</button>)}</div>
-      </section>
+      <h1>Walks around campus</h1>
       <section className="card">
         <h2>Close a path</h2>
         <p>If a match stops working, we try again at once and tell you if no one else is free.</p>
         <label className="check"><input type="checkbox" checked={closed.has('ramp')} onChange={(e) => store.setClosed('ramp', e.target.checked)} />Ramp to Block C</label>
         <label className="check"><input type="checkbox" checked={closed.has('avenue')} onChange={(e) => store.setClosed('avenue', e.target.checked)} />Path to Block B</label>
         <p className="notice" role="status">{notice}</p>
+      </section>
+      <p>{world.requests.length} requests so far. {done} finished, {live.length} in progress, {missed} unfilled.</p>
+      <ul className="legend"><li>Needs help</li><li className="k-help">Helping</li></ul>
+      <section>
+        <h2>Take a look around</h2>
+        <div className="chips">{PLACES.map((p) => <button key={p.id} onClick={() => store.visit(p.id)}>{p.name}</button>)}</div>
       </section>
       {thanks.length > 0 && (
         <section className="card"><h2>Thank-you wall</h2><ul className="wall">{thanks.map((t) => <li key={t.requestId}><q>{t.text}</q> <span>to {t.helper}</span></li>)}</ul></section>

@@ -24,11 +24,13 @@ export function Help() {
       {job ? <Job r={job} world={world} /> : world.offer ? <OfferCard /> : latest && latest.id === s.justHelped ? <Finished r={latest} world={world} /> : (
         <>
           <div>
-            <h1>{world.helping ? 'You’re on the list, Dev' : 'Ready to help, Dev?'}</h1>
-            <p className="muted">{next ? next.start > world.now ? `You’re free until your ${clock(next.start)} class in ${placeById[next.place].name}.` : `You’re in class until ${clock(next.end)}.` : 'You have no more classes today.'} {!world.helping && 'If you start helping, we’ll send you automatically when you’re the fastest to reach an injured student.'}</p>
+            <h1>{world.helping ? 'You’re on the list, Dev' : 'Walk someone to class, Dev?'}</h1>
+            <p>{next ? next.start > world.now ? `You’re free until your ${clock(next.start)} class in ${placeById[next.place].name}.` : `You’re in class until ${clock(next.end)}.` : 'You have no more classes today.'}</p>
           </div>
+          {!world.helping && <p>See who needs a hand with their bag and how much walking it adds. You can choose a trip that fits your day.</p>}
+          <p className="muted">If you can reach an injured student first, we’ll send you automatically. For other requests, you choose.</p>
           {world.helping
-            ? <><p>If you can reach an injured student first, we’ll send you straight away. For other requests, you choose.</p><button className="primary wide" onClick={() => s.nextOffer()}>Skip to the next request</button></>
+            ? <button className="primary wide" onClick={() => s.nextOffer()}>Skip to the next request</button>
             : <button className="primary wide" onClick={() => s.startHelping()}>Start helping</button>}
         </>
       )}
@@ -77,7 +79,7 @@ function OfferCard() {
         <li>{o.nextStart < 24 * 60 && o.nextLabel.startsWith('class') ? `You’ll still make your ${clock(o.nextStart)} ${o.nextLabel}` : 'You have nothing after this'}</li>
         {r.kind === 'help' && r.stepFree && <li>The route has no stairs</li>}
       </ul>
-      <p className="muted fine">If you don’t answer by {clock(until)}, we’ll ask someone else.</p>
+      <p className="muted fine">Reply by {clock(until)} or we’ll ask someone else.</p>
     </article>
   )
 }
