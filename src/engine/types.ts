@@ -13,7 +13,10 @@ export type Busy = {
 export type Person = {
   id: number; name: string; year: 1 | 2 | 3 | 4; gender: 'woman' | 'man' | 'nonbinary'
   helps: boolean; teaches: string[]
-  you?: boolean // played by the person using the app, so the engine asks them instead of deciding for them
+  passedCourses: { name: string; year: number }[]
+  stepFree: boolean // needs step-free routes even when walking alone
+  you?: boolean // played by the person using the app
+  onCall?: boolean // opted into immediate injury dispatch and available this round
   maxDetour: number // extra walking minutes this person accepts
   busy: Busy[] // sorted; the first is 'arrive' and the last is 'leave'
   seats: { from: number; place: PlaceId }[] // where they sit in each gap

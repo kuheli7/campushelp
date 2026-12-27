@@ -4,7 +4,7 @@ import type { Busy, Match, Person, Request } from './types'
 
 type Fit = { origin: PlaceId; prevEnd: number; prevLabel: string; next: PlaceId; nextLabel: string; nextStart: number; detour: number }
 type Slot = { from: PlaceId; to: PlaceId; start: number; end: number }
-type FitOptions = { stepFree: boolean; assisted: boolean; walksStepFree?: boolean }
+type FitOptions = { stepFree: boolean; assisted: boolean }
 
 /** Can this person be at `from` at `start`, finish at `to` by `end`, and still make their next commitment? */
 export function fits(p: Person, slot: Slot, now: number, routes: Routes, opts: FitOptions): Fit | null {
@@ -17,7 +17,7 @@ export function fits(p: Person, slot: Slot, now: number, routes: Routes, opts: F
     else return null
   }
   if (!prev || !next) return null
-  const own = { stepFree: opts.walksStepFree }
+  const own = { stepFree: p.stepFree }
   const seat = seatAt(p, prev.end)
   // They wait at their usual seat if there is time to reach it first; otherwise they come straight over.
   const viaSeat = prev.end + routes.minutes(prev.endPlace, seat, own) + routes.minutes(seat, from, own) <= start
@@ -36,8 +36,8 @@ export function willing(p: Person, r: Request): boolean {
   if (p.id === r.requesterId || r.excluded.includes(p.id) || (r.womenOnly && p.gender !== 'woman')) return false
   return r.kind === 'help' ? p.helps : p.teaches.includes(r.topicId!)
 }
-/** People the engine may match by itself. The person using the app is asked first instead. */
-export const canOffer = (p: Person, r: Request) => !p.you && willing(p, r)
+/** Ordinary requests need the player's reply. Injuries go immediately to the fastest available helper. */
+export const canOffer = (p: Person, r: Request) => (!p.you || !!(p.onCall && r.urgent)) && willing(p, r)
 
 const URGENT_EXTRA = 10 // when someone is hurt, volunteers go this many minutes further
 export const reach = (p: Person, r: Request) => p.maxDetour + (r.urgent ? URGENT_EXTRA : 0)
@@ -56,7 +56,7 @@ export function askerSlots(requester: Person, r: Request, now: number, routes: R
     if (!Number.isFinite(length)) continue
     for (let start = now + 1; start + length <= r.deadline; start++) {
       const slot = { from, to, start, end: start + length }
-      const asker = fits(requester, slot, now, routes, { stepFree: r.stepFree, assisted, walksStepFree: r.stepFree })
+      const asker = fits(requester, slot, now, routes, { stepFree: r.stepFree, assisted })
       if (asker) out.push({ ...slot, detour: assisted ? 0 : asker.detour })
     }
   }
@@ -156,7 +156,7 @@ function oneEach(open: Request[]): Request[] {
   return [...open].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent)).filter((r) => !seen.has(r.requesterId) && seen.add(r.requesterId))
 }
 
-/** Our method: look at every open request at once and find the best overall set of matches. */
+/** Minimum-cost assignment for this round of open requests. */
 export function matchTogether(open: Request[], people: Person[], now: number, routes: Routes): Pairing[] {
   const asking = new Set(open.map((r) => r.requesterId))
   const rows = oneEach(open).map((r) => optionsFor(r, people, now, routes))
@@ -171,6 +171,7 @@ export function matchTogether(open: Request[], people: Person[], now: number, ro
 
 /** Both greedy methods reserve one helper at a time, in the same urgent-first request order. */
 export function matchOneByOne(open: Request[], people: Person[], now: number, routes: Routes, rule: 'nearest' | 'cost' = 'nearest'): Pairing[] {
+  const walk = (o: Option) => routes.minutes(o.origin, o.place, { stepFree: people[o.helperId].stepFree })
   const taken = new Set(open.map((r) => r.requesterId))
   const out: Pairing[] = []
   for (const r of oneEach(open)) {
@@ -179,7 +180,7 @@ export function matchOneByOne(open: Request[], people: Person[], now: number, ro
       .filter((o) => !taken.has(o.helperId) && (rule === 'nearest' || o.cost < unfilledCost(r)))
       .sort((a, b) => {
         if (rule === 'cost') return a.cost - b.cost || a.helperId - b.helperId
-        return (r.urgent ? a.start - b.start : 0) || routes.minutes(a.origin, a.place) - routes.minutes(b.origin, b.place) || a.helperId - b.helperId
+        return (r.urgent ? a.start - b.start : 0) || walk(a) - walk(b) || a.helperId - b.helperId
       })[0]
     if (!best) continue
     taken.add(best.helperId)

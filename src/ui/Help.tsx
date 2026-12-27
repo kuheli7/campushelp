@@ -25,10 +25,10 @@ export function Help() {
         <>
           <div>
             <h1>{world.helping ? 'You’re on the list, Dev' : 'Ready to help, Dev?'}</h1>
-            <p className="muted">{next ? next.start > world.now ? `You’re free until your ${clock(next.start)} class in ${placeById[next.place].name}.` : `You’re in class until ${clock(next.end)}.` : 'You have no more classes today.'}</p>
+            <p className="muted">{next ? next.start > world.now ? `You’re free until your ${clock(next.start)} class in ${placeById[next.place].name}.` : `You’re in class until ${clock(next.end)}.` : 'You have no more classes today.'} {!world.helping && 'If you start helping, we’ll send you automatically when you’re the fastest to reach an injured student.'}</p>
           </div>
           {world.helping
-            ? <><p>We’ll only ask when it fits your timetable and is close enough. You can always say no.</p><button className="primary wide" onClick={() => s.nextOffer()}>Skip to the next request</button></>
+            ? <><p>If you can reach an injured student first, we’ll send you straight away. For other requests, you choose.</p><button className="primary wide" onClick={() => s.nextOffer()}>Skip to the next request</button></>
             : <button className="primary wide" onClick={() => s.startHelping()}>Start helping</button>}
         </>
       )}
@@ -63,7 +63,7 @@ function OfferCard() {
       <div className="who">
         <span className="avatar is-asker" aria-hidden="true">{name[0]}</span>
         <div>
-          <h1 role="status">{r.urgent ? `${name} is hurt` : `Can you help ${name}?`}</h1>
+          <h1 role="status">Can you help {name}?</h1>
           <p className="muted">{r.title}. A {YEAR[asker.year - 1]}-year student.</p>
         </div>
       </div>
@@ -77,7 +77,6 @@ function OfferCard() {
         <li>{o.nextStart < 24 * 60 && o.nextLabel.startsWith('class') ? `You’ll still make your ${clock(o.nextStart)} ${o.nextLabel}` : 'You have nothing after this'}</li>
         {r.kind === 'help' && r.stepFree && <li>The route has no stairs</li>}
       </ul>
-      {r.urgent && <p className="muted">Walk with them and carry their things. Don’t treat the injury or lift them.</p>}
       <p className="muted fine">If you don’t answer by {clock(until)}, we’ll ask someone else.</p>
     </article>
   )
@@ -92,6 +91,7 @@ function Job({ r, world }: { r: Request; world: World }) {
   return (
     <article className="match" key={r.id}>
       <p className="ask-line">{r.title}</p>
+      {r.urgent && <p className="muted">Walk with them and carry their things. Don’t treat the injury or lift them.</p>}
       <div className="who">
         <span className="avatar is-asker" aria-hidden="true">{name[0]}</span>
         <div>

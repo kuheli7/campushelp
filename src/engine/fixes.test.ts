@@ -1,0 +1,156 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, expect, it, vi } from 'vitest'
+import { PLACES } from './campus'
+import { askerSlots } from './match'
+import { ME, VOLUNTEER } from './people'
+import { topicById } from './topics'
+import { World, type NewRequest } from './world'
+
+const bag: NewRequest = { kind: 'help', title: 'Carry my bag', from: 'library', to: 'blockC', deadline: 660, duration: 0, stepFree: true, womenOnly: false }
+const opening = { seed: 15, startAt: 615, withVolunteer: true }
+
+async function demoStore() {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
+  const ui = await import('../ui/store')
+  ui.store.restart()
+  vi.spyOn(ui, 'useStore').mockReturnValue(ui.store)
+  return ui.store
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('leaves Block C at 11:15 for earlier injury help even when a later slot fits', () => {
+  const w = new World({ ...opening, startAt: 675 })
+  const r = w.post({ ...bag, from: 'blockC', to: 'health', urgent: true, deadline: 720 })
+  expect(r.match?.start).toBe(677)
+  expect(w.people[ME].busy.find((b) => b.start === 660)?.end).toBe(675)
+  w.withdraw(r.id)
+  expect(w.people[ME].busy.find((b) => b.start === 660)?.end).toBe(710)
+})
+
+it('keeps the ordinary 10:58 walk on its original path when the ramp closes', () => {
+  const w = new World({ ...opening, startAt: 658 })
+  const times = [658, 658.25, 659, 659.75, 660]
+  const track = () => times.map((t) => w.positionOf(ME, t))
+  const before = track()
+  expect(w.placeOf(ME)).toBeNull()
+  w.setClosed('ramp', true)
+  expect(track()).toEqual(before)
+})
+
+it('preserves staggered group walks on the map through a closure', () => {
+  const w = new World({ ...opening, startAt: 658, requests: 0 })
+  const track = () => w.people.map((p) => w.drawnPosition(p.id, w.now))
+  const before = track()
+  w.setClosed('avenue', true)
+  const after = track()
+  for (const [id, point] of before.entries()) {
+    if (point && !PLACES.some(({ door }) => point.x === door.x && point.z === door.z)) expect(after[id]).toEqual(point)
+  }
+})
+
+it('dispatches the 10:16 helper immediately instead of holding the injury for Dev', () => {
+  const w = new World(opening)
+  w.setHelping(true)
+  expect(w.stageInjury()).toBe(true)
+  const r = w.requests.at(-1)!
+  expect(r.match?.start).toBe(616)
+  expect(r.confirmedAt).toBe(615)
+  expect(r.match?.helperId).not.toBe(VOLUNTEER)
+  expect(w.offer).toBeNull()
+})
+
+it('sends an opted-in Dev immediately when only he can help with the injury', () => {
+  const w = new World({ ...opening, helperShare: 0, requests: 0 })
+  w.setHelping(true)
+  expect(w.stageInjury()).toBe(true)
+  expect(w.offer).toBeNull()
+  expect(w.job()?.confirmedAt).toBe(615)
+  expect(w.job()?.match?.start).toBe(619)
+})
+
+it('shows who took the staged injury and keeps the next ordinary offer for Dev', async () => {
+  const s = await demoStore()
+  s.startHelping()
+  expect(s.helpNotice).toContain('Farhan')
+  expect(s.helpNotice).toContain('10:16 am')
+  s.nextOffer()
+  expect(s.world.now).toBe(652)
+  expect(s.world.offer?.request.topicId).toBe('recursion')
+  expect(s.world.offer?.until).toBe(657)
+})
+
+it('reports a failed ramp rematch separately from a replacement', () => {
+  const w = new World({ ...opening, requests: 0 })
+  for (const p of w.people) p.helps = p.id === 150
+  const r = w.post(bag)
+  expect(r.status).toBe('matched')
+  const result = w.setClosed('ramp', true)
+  expect(r.status).toBe('open')
+  expect(result).toEqual({ replaced: 0, waiting: 1 })
+  w.advance(45)
+  expect(r.status).toBe('unfilled')
+  const other = new World({ ...opening, requests: 0 })
+  other.post(bag)
+  expect(other.setClosed('ramp', true)).toEqual({ replaced: 1, waiting: 0 })
+})
+
+it('tells Campus when the ramp closure leaves nobody free', async () => {
+  const s = await demoStore()
+  s.world = new World({ ...opening, requests: 0 })
+  for (const p of s.world.people) p.helps = p.id === 150
+  s.ask(bag)
+  s.setClosed('ramp', true)
+  expect(s.notice).toContain('No one else is free yet')
+  expect(s.notice).not.toContain('replanned')
+})
+
+it('allows four step-free minutes from coaching to Block C even without a request flag', () => {
+  const w = new World({ ...opening, requests: 0 })
+  const r = { ...bag, kind: 'coaching' as const, topicId: 'normal', duration: 30, stepFree: false,
+    requesterId: ME, postedAt: w.now, mine: true, status: 'open' as const, id: 1, excluded: [], rematches: 0 }
+  const slots = askerSlots(w.people[ME], r, w.now, w.routes).filter((s) => s.to === 'canteen')
+  expect(slots.at(-1)?.end).toBe(656)
+})
+
+it('replaces Ask with Restart the day when Meera goes home at 3:58', async () => {
+  const s = await demoStore()
+  const { Ask } = await import('../ui/Ask')
+  const render = () => renderToStaticMarkup(createElement(Ask, { onNotes: () => {} }))
+  s.world = new World({ ...opening, startAt: 957, requests: 0 })
+  expect(render()).toContain('Find someone')
+  const r = s.ask({ ...bag, deadline: 1020 })
+  s.world.advance(1)
+  expect(render()).toContain('gone home for the day')
+  expect(render()).toContain('Restart the day')
+  expect(render()).not.toContain('Ask for something else')
+  expect(r.status).toBe('unfilled')
+  expect(s.world.post({ ...bag, deadline: 1020 }).status).toBe('unfilled')
+  expect(s.world.requests).toHaveLength(1)
+  s.restart()
+  expect(render()).toContain('Find someone')
+})
+
+it('rechecks the three-minute detour limit when the avenue closes', () => {
+  const w = new World({ ...opening, requests: 0 })
+  for (const p of w.people) p.helps = p.id === 16
+  const r = w.post({ ...bag, to: 'canteen' })
+  expect(r.match?.detour).toBe(3)
+  expect(w.people[16].maxDetour).toBe(3)
+  w.setClosed('avenue', true)
+  expect(r.status).toBe('open')
+  expect(r.match).toBeUndefined()
+})
+
+it('only offers coaching in courses passed in earlier years', () => {
+  const w = new World(opening)
+  for (const p of w.people) {
+    expect(p.passedCourses).toBeInstanceOf(Array)
+    for (const course of p.passedCourses) expect(course.year).toBeLessThan(p.year)
+    for (const id of p.teaches) expect(p.passedCourses.map((c) => c.name)).toContain(topicById[id].course)
+  }
+})

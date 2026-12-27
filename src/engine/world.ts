@@ -1,5 +1,5 @@
 import { MEETING_PLACES, PLACES, Routes, placeById, pointAlong, type ClosureId, type PlaceId, type Point } from './campus'
-import { askerSlots, bestOption, canOffer, fits, matchOneByOne, matchTogether, toMatch, willing, type Option, type Pairing } from './match'
+import { askerSlots, bestOption, canOffer, fits, matchOneByOne, matchTogether, reach, toMatch, willing, type Option, type Pairing } from './match'
 import { makePeople, ME, seatAt, VOLUNTEER, type PeopleOptions } from './people'
 import { makeRng } from './rng'
 import { TOPICS } from './topics'
@@ -36,6 +36,7 @@ export class World {
   private nextId = 1
   private trips = new Map<string, number>()
   private ranks = new Map<string, number>()
+  private groupWalks = new Map<number, { walk: Busy; shift: number }>()
 
   constructor(o: WorldOptions = {}) {
     this.seed = o.seed ?? 7
@@ -84,13 +85,26 @@ export class World {
   private missClass(r: Request) {
     const p = this.people[r.requesterId]
     const now = Math.ceil(this.now)
-    const works = (x: Person) => askerSlots(x, r, now, this.routes).length > 0
-    if (works(this.settled(p))) return
     const lesson = p.busy.find((b) => b.kind === 'class' && b.end > now && b.start < r.deadline)
     if (!lesson) return
     const left: Busy | null = lesson.start < now ? { ...lesson, end: now } : null
     const trial = this.settled({ ...p, busy: p.busy.flatMap((b) => (b !== lesson ? [b] : left ? [left] : [])) }, this.walkOf(p))
-    if (!works(trial)) return
+    // A slot after class must not hide an earlier pickup. Keep the lesson if the
+    // same help is already possible without missing it.
+    const earliest = (asker: Person) => {
+      const slots = askerSlots(asker, r, now, this.routes)
+      if (!slots.length) return Infinity
+      let start = Infinity
+      for (const person of this.people) {
+        const helper = this.onDuty(person)
+        if (!canOffer(helper, r)) continue
+        const option = bestOption(this.settled(helper), slots, r, now, this.routes)
+        if (option) start = Math.min(start, option.start)
+        if (start === slots[0].start) break
+      }
+      return start
+    }
+    if (earliest(trial) >= earliest(this.settled(p))) return
     this.missed.set(r.id, { lesson, left })
     p.busy = trial.busy
   }
@@ -105,9 +119,9 @@ export class World {
   }
 
   /** The walk someone is on at this moment, if any. */
-  private walkOf(p: Person): Busy | null {
-    const leg = this.legAt(p, this.now)
-    const path = leg && leg.end > leg.start && this.now > leg.start ? this.routes.get(leg.from, leg.to, p.id === ME)?.points : undefined
+  private walkOf(p: Person, t = this.now): Busy | null {
+    const leg = this.legAt(p, t)
+    const path = leg && leg.end > leg.start && t > leg.start ? this.routes.get(leg.from, leg.to, p.stepFree)?.points : undefined
     return leg && path ? { kind: 'walk', start: leg.start, end: leg.end, place: leg.from, endPlace: leg.to, label: 'walking', path } : null
   }
   /** The same person with their current walk written down, so new plans start from where it ends and nobody jumps back. */
@@ -120,11 +134,17 @@ export class World {
 
   post(r: NewRequest, requesterId = ME): Request {
     const mine = requesterId === ME
-    const req: Request = { ...r, id: this.nextId++, requesterId, postedAt: this.now, status: 'open', excluded: [], rematches: 0, mine }
+    const stepFree = r.stepFree || this.people[requesterId].stepFree
+    const req: Request = { ...r, stepFree, id: this.nextId++, requesterId, postedAt: this.now, status: 'open', excluded: [], rematches: 0, mine }
+    if (mine && this.goneHome()) return { ...req, status: 'unfilled' }
     this.requests.push(req)
     if (req.urgent) this.missClass(req)
     if (mine) this.matchOpen([req])
     return req
+  }
+
+  goneHome(): boolean {
+    return this.people[ME].busy.some((b) => b.kind === 'leave' && b.start <= this.now)
   }
 
   /** Move the clock. Work happens on whole minutes, so results don't depend on frame rate. */
@@ -152,7 +172,7 @@ export class World {
         this.willCancel.delete(r.id)
         this.cancelHelper(r.id)
       }
-      if (r.status === 'open' && r.deadline <= this.now) r.status = 'unfilled'
+      if (r.status === 'open' && (r.deadline <= this.now || (r.mine && this.goneHome()))) r.status = 'unfilled'
     }
     if (this.offer && this.now >= this.offer.until) this.decline()
     else this.refreshOffer()
@@ -160,6 +180,10 @@ export class World {
   }
 
   // ---------- the person using the app, as a helper ----------
+
+  private onDuty(p: Person): Person {
+    return p.you && this.helping && !this.job() ? { ...p, onCall: true } : p
+  }
 
   /** Their best way to do this request, or null if it doesn't fit their day. */
   private optionForVolunteer(r: Request): Option | null {
@@ -174,7 +198,8 @@ export class World {
 
   private makeOffer(open: Request[]) {
     if (!this.helping || this.offer || this.job()) return
-    for (const request of [...open].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))) {
+    for (const request of open) {
+      if (request.urgent) continue
       const option = request.mine ? null : this.optionForVolunteer(request)
       if (option) { this.offer = { request, option, until: this.now + OFFER_MINUTES }; return }
     }
@@ -206,7 +231,7 @@ export class World {
     return true
   }
 
-  /** Say no, or don't answer in time: the engine finds someone else straight away. */
+  /** Say no, or don't answer in time: try another helper straight away. */
   decline() {
     const r = this.offer?.request
     this.offer = null
@@ -247,13 +272,15 @@ export class World {
     if (!open.length) return
     const now = Math.ceil(this.now)
     const asking = new Set(open.map((r) => r.requesterId))
-    const people = this.people.map((p) => (p.helps || p.teaches.length || asking.has(p.id) ? this.settled(p) : p))
+    const people = this.people.map((p) => (p.helps || p.teaches.length || asking.has(p.id) ? this.settled(this.onDuty(p)) : p))
     const pairs =
       this.strategy === 'together' ? matchTogether(open, people, now, this.routes)
       : this.strategy === 'greedy' ? matchOneByOne(open, people, now, this.routes, 'cost')
       : this.strategy === 'oneByOne' ? matchOneByOne(open, people, now, this.routes)
       : this.askAround(open, now, people)
     for (const pair of pairs) this.confirm(pair)
+    // An immediate injury dispatch takes precedence over an unanswered ordinary offer.
+    if (this.offer && this.job()) this.decline()
   }
 
   private confirm({ request, match }: Pairing) {
@@ -328,14 +355,24 @@ export class World {
     this.requests = this.requests.filter((x) => x !== r)
   }
 
-  /** Close or reopen a path. Upcoming matches that no longer work are matched again. Returns how many. */
-  setClosed(id: ClosureId, closed: boolean): number {
+  /** Retry broken matches immediately and count only confirmed replacements as successes. */
+  setClosed(id: ClosureId, closed: boolean) {
     const next = new Set(this.routes.closed)
     if (closed) next.add(id)
     else next.delete(id)
-    const before = this.routes
+    // Ordinary walks are normally inferred from gaps. Lock in their paths before changing the map.
+    for (const p of this.people) {
+      // The crowd may be a little ahead of or behind the timetable. Preserve that offset too.
+      const at = this.drawTime(p, this.now)
+      const previous = this.groupWalks.get(p.id)
+      if (at !== null && at !== this.now && (!previous || this.now + previous.shift >= previous.walk.end)) {
+        const walk = this.walkOf(p, at)
+        if (walk) this.groupWalks.set(p.id, { walk, shift: at - this.now })
+      }
+      p.busy = this.settled(p).busy
+    }
     this.routes = new Routes(next)
-    const broken = this.requests.filter((r) => r.status === 'matched' && !this.stillWorks(r, before))
+    const broken = this.requests.filter((r) => r.status === 'matched' && !this.stillWorks(r))
     for (const r of broken) this.release(r)
     this.refreshOffer()
     this.matchOpen(this.requests.filter((r) => r.status === 'open')) // a reopened path may also help people still waiting
@@ -344,7 +381,8 @@ export class World {
       if (r.status !== 'matched') continue
       for (const id of [r.match!.helperId, r.requesterId]) this.people[id].busy = this.people[id].busy.map((b) => (b.jobId === r.id ? { ...b, path: this.pathFor(r) } : b))
     }
-    return broken.length
+    const replaced = broken.filter((r) => r.match).length
+    return { replaced, waiting: broken.length - replaced }
   }
 
   private pathFor(r: Request): Point[] | undefined {
@@ -352,20 +390,18 @@ export class World {
     return place === to ? undefined : this.routes.get(place, to, r.stepFree)?.points
   }
 
-  private stillWorks(r: Request, before: Routes): boolean {
+  private stillWorks(r: Request): boolean {
     const { helperId, place: from, to, start, end } = r.match!
     const assisted = r.kind === 'help'
     if (assisted && this.routes.minutes(from, to, { stepFree: r.stepFree, assisted }) > end - start) return false
-    const now = Math.ceil(this.now)
-    const check = (personId: number, walksStepFree: boolean) => {
+    const check = (personId: number) => {
       const p = this.people[personId]
-      const f = fits({ ...p, busy: p.busy.filter((b) => b.jobId !== r.id) }, { from, to, start, end }, 0, this.routes, { stepFree: r.stepFree, assisted, walksStepFree })
-      if (!f) return null
-      // Someone already on the way is fine as long as the closure didn't make their walk longer.
-      const walk = this.routes.minutes(f.origin, from, { stepFree: walksStepFree })
-      return start - walk >= now || walk <= before.minutes(f.origin, from, { stepFree: walksStepFree }) ? f : null
+      return fits({ ...p, busy: p.busy.filter((b) => b.jobId !== r.id) }, { from, to, start, end }, Math.ceil(this.now), this.routes, { stepFree: r.stepFree, assisted })
     }
-    return !!check(helperId, false) && !!check(r.requesterId, r.stepFree)
+    const helper = check(helperId)
+    if (!helper || helper.detour > reach(this.people[helperId], r) || !check(r.requesterId)) return false
+    Object.assign(r.match!, helper)
+    return true
   }
 
   /**
@@ -373,24 +409,33 @@ export class World {
    * Spare minutes are used to spread departures out: people in the same slot walk as a small group, with gaps between groups.
    */
   drawnPosition(id: number, t: number): Point | null {
-    const p = this.people[id]
+    const saved = this.groupWalks.get(id)
+    if (saved) {
+      const { walk, shift } = saved
+      const at = t + shift
+      if (at >= walk.start && at < walk.end) return pointAlong(walk.path!, (at - walk.start) / (walk.end - walk.start))
+      if (at >= walk.end && t < walk.end) return null // the group is already inside
+    }
+    const at = this.drawTime(this.people[id], t)
+    return at === null ? null : this.positionOf(id, at)
+  }
+
+  private drawTime(p: Person, t: number): number | null {
+    const { id } = p
     const i = p.busy.findLastIndex((x) => x.start <= t)
     const b = p.busy[i]
     const next = p.busy[i + 1]
-    if (t < b.end) return b.kind === 'class' && id !== ME ? null : this.positionOf(id, t)
-    if (!next || id === ME || b.kind === 'job' || next.kind === 'job') return this.positionOf(id, t)
-    const seat = seatAt(p, b.end)
-    const toSeat = this.routes.minutes(b.endPlace, seat)
-    const onward = this.routes.minutes(seat, next.place)
-    const viaSeat = b.end + toSeat + onward <= next.start
-    const spare = next.start - b.end - (viaSeat ? toSeat + onward : this.routes.minutes(b.endPlace, next.place))
+    if (t < b.end) return b.kind === 'class' && id !== ME ? null : t
+    if (!next || id === ME || b.kind === 'job' || next.kind === 'job') return t
+    const { seat, toSeat, onward, viaSeat, direct } = this.gapPlan(p, b, next)
+    const spare = next.start - b.end - (viaSeat ? toSeat + onward : direct)
     const spread = Math.max(0, Math.min(5, viaSeat ? spare / 2 : spare))
     const leavingClass = viaSeat && t < next.start - onward - spread
     const from = leavingClass || !viaSeat ? b.endPlace : seat
     const to = leavingClass ? seat : next.place
     const shift = Math.min(spread, this.groupSlot(id, `${from}>${to}@${leavingClass ? b.end : next.start}`, spread) + (id % 3) * 0.02)
     const at = leavingClass ? t - shift : t + shift
-    return at < b.end || at >= next.start ? null : this.positionOf(id, at) // null: still inside, or already in
+    return at < b.end || at >= next.start ? null : at // null: still inside, or already in
   }
 
   /** People making the same trip are dealt into groups of three and two, and each group sets off a little after the last. */
@@ -421,7 +466,7 @@ export class World {
     if (!next) return null
     const leg = this.legAt(p, t)
     if (leg) {
-      const r = this.routes.get(leg.from, leg.to, id === ME)
+      const r = this.routes.get(leg.from, leg.to, p.stepFree)
       return r ? pointAlong(r.points, leg.end > leg.start ? (t - leg.start) / (leg.end - leg.start) : 1) : door(leg.from)
     }
     const { viaSeat, seat } = this.gapPlan(p, b, next)
@@ -430,7 +475,7 @@ export class World {
 
   /** How someone spends the gap between two commitments: at their usual seat if there is time, otherwise straight on. */
   private gapPlan(p: Person, b: Busy, next: Busy) {
-    const stepFree = p.id === ME
+    const { stepFree } = p
     const seat = seatAt(p, b.end)
     const toSeat = this.routes.minutes(b.endPlace, seat, { stepFree })
     const onward = this.routes.minutes(seat, next.place, { stepFree })

@@ -21,6 +21,14 @@ export function Ask({ onNotes }: { onNotes: (query: string) => void }) {
   const { world, focusId } = s
   const mine = world.requests.filter((r) => r.mine).reverse()
   const [composing, setComposing] = useState(false)
+  if (world.goneHome()) {
+    return (
+      <div className="stack">
+        <h1>Meera has gone home for the day.</h1>
+        <button className="primary wide" onClick={() => s.restart()}>Restart the day</button>
+      </div>
+    )
+  }
   const current = mine.find((r) => r.id === focusId) ?? mine[0]
   if (current && !composing) {
     const others = mine.filter((r) => r !== current)
@@ -49,7 +57,6 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   const [error, setError] = useState('')
   const me = world.people[ME]
   const next = me.busy.find((b) => b.kind === 'class' && b.start > world.now)
-  const over = world.now > DAY_END - 45
 
   // The sentence fills in the details. Anything the student changes by hand wins.
   const read = parseRequest(text, world.now)
@@ -59,7 +66,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   const from = edits.from ?? read.from ?? (to === here ? (here === 'library' ? 'commons' : 'library') : here)
   const urgent = kind === 'help' && (edits.urgent ?? read.urgent)
   const topicId = edits.topicId ?? read.topic?.id ?? TOPICS[0].id
-  const stepFree = edits.stepFree ?? read.stepFree
+  const stepFree = me.stepFree || (edits.stepFree ?? read.stepFree)
   const womenOnly = edits.womenOnly ?? read.womenOnly
   const times = Array.from({ length: 36 }, (_, i) => 9 * 60 + i * 15).filter((t) => t > world.now + 8)
   const wanted = edits.by ?? read.by ?? (kind === 'help' && next?.place === to ? next.start : 17 * 60)
@@ -77,7 +84,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
     if (!started) return setError('Write what you need first.')
     if (kind === 'notes') return onNotes(read.topic?.name ?? '')
     if (kind === 'help' && from === to) return setError('Pick two different places.')
-    if (over && world.now > DAY_END - 12) return setError('The campus is closed. If you’re hurt, call for help now.')
+    if (world.goneHome()) return
     if (urgent) {
       store.ask({ kind, title: text.trim(), from, to, deadline: Math.min(DAY_END - 1, Math.floor(world.now) + 45), stepFree, womenOnly, duration: 0, urgent })
       return onSent()
@@ -93,7 +100,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
     <form onSubmit={send} className="stack">
       <div>
         <h1><label htmlFor="need">What do you need, Meera?</label></h1>
-        <p className="muted">{over ? 'The campus is closing. Restart the day to try again.' : next ? `Your next class is at ${clock(next.start)} in ${placeById[next.place].name}.` : 'You have no more classes today.'}</p>
+        <p className="muted">{next ? `Your next class is at ${clock(next.start)} in ${placeById[next.place].name}.` : 'You have no more classes today.'}</p>
       </div>
       <textarea id="need" rows={3} value={text} onChange={(e) => { setText(e.target.value); setError('') }} placeholder="Say it in your own words"
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
@@ -134,7 +141,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
               </label>}
               <div className="toggles">
                 {kind === 'help' && <label><input type="checkbox" checked={urgent} onChange={(e) => edit({ urgent: e.target.checked })} /><span>I’m hurt</span></label>}
-                <label><input type="checkbox" checked={stepFree} onChange={(e) => edit({ stepFree: e.target.checked })} /><span>No stairs</span></label>
+                <label><input type="checkbox" checked={stepFree} disabled={me.stepFree} onChange={(e) => edit({ stepFree: e.target.checked })} /><span>No stairs</span></label>
                 <label><input type="checkbox" checked={womenOnly} onChange={(e) => edit({ womenOnly: e.target.checked })} /><span>Women only</span></label>
               </div>
             </>

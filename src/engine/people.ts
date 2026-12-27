@@ -1,6 +1,6 @@
 import { PLACES, placeById, type PlaceId } from './campus'
 import { makeRng } from './rng'
-import { TOPICS } from './topics'
+import { TOPICS, topicById } from './topics'
 import type { Busy, Person } from './types'
 
 const WOMEN = ['Asha', 'Ananya', 'Divya', 'Fatima', 'Grace', 'Ishita', 'Kavya', 'Lakshmi', 'Nandini', 'Priya', 'Riya', 'Sana', 'Shreya', 'Tara', 'Zoya', 'Aditi', 'Neha', 'Pooja', 'Maria', 'Leela']
@@ -10,6 +10,10 @@ const INITIALS = [...'ABCDGHJKLMNPRSTV']
 const SLOTS = [9, 10, 11, 12, 14, 15, 16].map((h) => h * 60)
 const CLASS_LENGTH = 50
 const GAME_LENGTH = 55 // the shortest free gap worth going out to play in
+const COURSES = [
+  { name: 'Programming', year: 1 }, { name: 'Calculus', year: 1 }, { name: 'Economics', year: 1 },
+  { name: 'Databases', year: 2 }, { name: 'Statistics', year: 2 }, { name: 'Algorithms', year: 2 },
+]
 
 /** The person using the app: Meera when asking, and Dev when helping. */
 export const ME = 0
@@ -67,14 +71,18 @@ function goPlay(people: Person[], seed: number) {
   })
 }
 
-function makePerson(who: Omit<Person, 'busy' | 'seats'>, classes: { start: number; place: PlaceId }[], seats: PlaceId[], early: number, stay: number): Person {
+function makePerson(who: Omit<Person, 'busy' | 'seats' | 'passedCourses' | 'stepFree'>, classes: { start: number; place: PlaceId }[], seats: PlaceId[], early: number, stay: number): Person {
+  // Students passed the earlier years of this curriculum. Filter the original two topic draws
+  // without rerolling, so the seed still gives everyone the same timetable.
+  const passedCourses = COURSES.filter((c) => c.year < who.year)
+  const teaches = who.teaches.filter((id) => passedCourses.some((c) => c.name === topicById[id].course))
   const last = classes[classes.length - 1].start + CLASS_LENGTH
   const busy: Busy[] = [
     { kind: 'arrive', start: 0, end: classes[0].start - early, place: 'gate', endPlace: 'gate', label: 'arrives' },
     ...classes.map((c): Busy => ({ kind: 'class', start: c.start, end: c.start + CLASS_LENGTH, place: c.place, endPlace: c.place, label: `class in ${placeById[c.place].name}` })),
     { kind: 'leave', start: last + 8 + stay, end: 24 * 60, place: 'gate', endPlace: 'gate', label: 'going home' },
   ]
-  return { ...who, busy, seats: busy.slice(0, -1).map((b, i) => ({ from: b.end, place: seats[i % seats.length] })) }
+  return { ...who, teaches, passedCourses, stepFree: who.id === ME, busy, seats: busy.slice(0, -1).map((b, i) => ({ from: b.end, place: seats[i % seats.length] })) }
 }
 
 /** Where someone sits during the gap that contains time t. */
