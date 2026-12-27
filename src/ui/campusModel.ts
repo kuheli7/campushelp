@@ -3,22 +3,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { EDGES, NODES, PLACES, placeById, type Box, type ClosureId, type PlaceId, type Point } from '../engine/campus'
 import { makeRng, type Rng } from '../engine/rng'
+import { FLOOR } from './buildings'
 import { COURT, courtX, COURTS, PITCH, TABLES } from './play'
 
 /** Everything on the campus that stands still. Textures are drawn in code, so no image files are needed. */
-export const FLOOR = 4.4 // metres per storey
 const BAY = 5 // metres between windows
 const BOUNDS = { left: 14, right: 410, top: -84, bottom: 306 }
 
 type Style = 'brick' | 'plaster' | 'glass' | 'low'
 const STYLE: Partial<Record<PlaceId, Style>> = { blockA: 'brick', blockB: 'brick', blockC: 'plaster', labs: 'plaster', library: 'glass', hall: 'plaster', commons: 'brick', canteen: 'low', health: 'low' }
-export const roofHeight = (id: PlaceId, floors: number) => floors * FLOOR + (id === 'hall' ? 11 : id === 'canteen' ? 5 : 3)
 
 export type Parts = Record<string, { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }>
 
 /** The trees and students, modelled in Blender by blender/make_assets.py. */
-export async function loadParts(): Promise<Parts> {
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/assets.glb`)
+export async function loadParts(glb: ArrayBuffer): Promise<Parts> {
+  const gltf = await new GLTFLoader().parseAsync(glb, `${import.meta.env.BASE_URL}models/`)
   const parts: Parts = {}
   gltf.scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
@@ -38,9 +37,10 @@ export async function loadParts(): Promise<Parts> {
 
 // ---------- textures ----------
 
-function canvas(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, colour = true) {
-  const c = document.createElement('canvas')
-  c.width = c.height = size
+type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+function canvas(size: number, draw: (g: Paint, s: number) => void, colour = true) {
+  const c = typeof document === 'undefined' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size })
   draw(c.getContext('2d')!, size)
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -49,7 +49,7 @@ function canvas(size: number, draw: (g: CanvasRenderingContext2D, s: number) => 
   return t
 }
 
-function speckle(g: CanvasRenderingContext2D, s: number, rng: Rng, n: number, colours: string[], max: number) {
+function speckle(g: Paint, s: number, rng: Rng, n: number, colours: string[], max: number) {
   for (let i = 0; i < n; i++) {
     g.fillStyle = rng.pick(colours)
     const r = 0.5 + rng.next() * max
@@ -141,7 +141,9 @@ class Kit {
     const g = geo.index ? geo.toNonIndexed() : geo
     if (turn) g.rotateY(turn)
     g.translate(x, y, z)
-    this.parts.set(material, [...(this.parts.get(material) ?? []), g])
+    const list = this.parts.get(material)
+    if (list) list.push(g)
+    else this.parts.set(material, [g])
   }
   build(into: THREE.Object3D) {
     for (const [material, list] of this.parts) {

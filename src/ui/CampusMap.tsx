@@ -10,21 +10,33 @@ export function CampusMap({ children }: { children?: ReactNode }) {
   useEffect(() => {
     let stop = () => {}
     let gone = false
-    // The 3D code is the heaviest part, so the panel appears first and the map follows.
-    import('./scene').then(({ CampusScene }) => {
+    const failed = () => {
       if (gone) return
-      const scene = new CampusScene(host.current!)
-      stop = () => scene.dispose()
-      setState('ready')
-    }).catch(() => {
-      if (gone) return
+      stop()
       setState('failed')
       // Without the map there is no frame loop, so keep the clock running here.
       let last = performance.now()
       const id = setInterval(() => { const t = performance.now(); store.frame((t - last) / 1000); last = t }, 250)
       stop = () => clearInterval(id)
-    })
-    return () => { gone = true; stop() }
+    }
+    // Let the Ask panel paint before fetching and evaluating the camera controls.
+    const load = async () => {
+      if (gone) return
+      const { CampusScene } = await import('./scene')
+      const start = (threaded: boolean) => {
+        if (gone) return
+        const retry = () => {
+          if (gone) return
+          stop()
+          start(false) // Some browsers support canvas transfer but lack worker WebGL.
+        }
+        const scene = new CampusScene(host.current!, () => setState('ready'), threaded ? retry : failed, threaded)
+        stop = () => scene.dispose()
+      }
+      start(typeof Worker !== 'undefined' && 'transferControlToOffscreen' in HTMLCanvasElement.prototype)
+    }
+    const id = requestAnimationFrame(() => setTimeout(() => load().catch(failed), 0))
+    return () => { gone = true; cancelAnimationFrame(id); stop() }
   }, [])
   return (
     <section className="map" aria-label="Campus map">

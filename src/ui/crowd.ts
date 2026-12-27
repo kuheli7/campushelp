@@ -1,8 +1,6 @@
 import * as THREE from 'three'
+import type { Pose } from './motion'
 import type { Parts } from './campusModel'
-
-/** One student to draw. `turn` is the way they face when standing still. */
-export type Look = { id: number; x: number; z: number; turn?: number; scale: number; role?: number; shirt?: number }
 
 const SHIRTS = [0x3f5f86, 0x7a8b99, 0xd8d3c6, 0x6d4c5e, 0x4d6b57, 0xb8863b, 0x2f3a4a, 0x9a5b4a, 0xc9ced3, 0x55738f]
 const TROUSERS = [0x2b3140, 0x3c4657, 0x5a5147, 0x1f242c, 0x6a7280]
@@ -12,13 +10,10 @@ const HAIR = [0x17120f, 0x241a14, 0x0f0d0d]
 const HIP = { x: 0.091, y: 0.91 }
 
 type Part = 'torso' | 'skin' | 'short' | 'long' | 'bag' | 'left' | 'right' | 'ring' | 'shade'
-type State = { x: number; z: number; turn: number; moved: number; seen: number }
 
 /** All the students, drawn as instanced body parts. Only people who are outdoors are sent to the graphics card. */
 export class Crowd {
   private parts: Record<Part, THREE.InstancedMesh>
-  private state: State[]
-  private latest = -2
   private longHair: boolean[]
   private body = new THREE.Matrix4()
   private m = new THREE.Matrix4()
@@ -47,12 +42,6 @@ export class Crowd {
       ring: make(new THREE.RingGeometry(0.52, 0.72, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false })),
       shade: make(shade, new THREE.MeshBasicMaterial({ color: 0x1c2a14, transparent: true, opacity: 0.34, depthWrite: false })),
     }
-    this.state = Array.from({ length: count }, () => ({ x: 0, z: 0, turn: 0, moved: 0, seen: -1 }))
-  }
-
-  /** Where a student is on screen right now, after smoothing. */
-  at(id: number): { x: number; z: number } | null {
-    return this.state[id].seen === this.latest ? this.state[id] : null
   }
 
   private put(part: Part, matrix: THREE.Matrix4, colour?: number) {
@@ -62,28 +51,10 @@ export class Crowd {
     if (colour !== undefined) mesh.setColorAt(i, this.colour.setHex(colour))
   }
 
-  update(looks: Look[], time: number, dt: number, height: number, shadowAngle: number) {
+  update(poses: Pose[], height: number, shadowAngle: number) {
     for (const mesh of Object.values(this.parts)) mesh.count = 0
-    const ease = 1 - Math.exp(-dt * 7)
-    this.latest = time
-    for (const { id, x, z, turn, scale: s, role, shirt } of looks) {
-      const now = this.state[id]
-      const far = Math.hypot(x - now.x, z - now.z)
-      const fresh = now.seen < 0 || time - now.seen > 400 || far > 45
-      const px = fresh ? x : now.x + (x - now.x) * ease
-      const pz = fresh ? z : now.z + (z - now.z) * ease
-      const step = Math.hypot(px - now.x, pz - now.z)
-      let goal = now.turn
-      if (!fresh && step > dt * 0.6) { goal = Math.atan2(px - now.x, pz - now.z); now.moved = time } else if (turn !== undefined && time - now.moved > 250) goal = turn
-      const spin = Math.atan2(Math.sin(goal - now.turn), Math.cos(goal - now.turn))
-      now.turn = fresh ? goal : now.turn + spin * ease
-      now.x = px
-      now.z = pz
-      now.seen = time
-
-      const walking = time - now.moved < 180
-      const swing = walking ? Math.sin(time * 0.0085 + id * 1.7) * 0.5 : 0
-      this.body.makeRotationY(now.turn).scale(this.size.set(s, s, s)).setPosition(px, height + Math.abs(swing) * 0.05 * s, pz)
+    for (const { id, x: px, z: pz, turn, scale: s, role, shirt, swing } of poses) {
+      this.body.makeRotationY(turn).scale(this.size.set(s, s, s)).setPosition(px, height + Math.abs(swing) * 0.05 * s, pz)
       const trousers = TROUSERS[(id * 11) % TROUSERS.length]
       this.put('torso', this.body, role ?? shirt ?? SHIRTS[(id * 13) % SHIRTS.length])
       this.put('skin', this.body, SKIN[(id * 7) % SKIN.length])
