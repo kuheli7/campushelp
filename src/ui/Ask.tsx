@@ -60,7 +60,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   const urgent = kind === 'help' && (edits.urgent ?? read.urgent)
   const topicId = edits.topicId ?? read.topic?.id ?? TOPICS[0].id
   const stepFree = edits.stepFree ?? read.stepFree
-  const womenOnly = edits.womenOnly ?? false
+  const womenOnly = edits.womenOnly ?? read.womenOnly
   const times = Array.from({ length: 36 }, (_, i) => 9 * 60 + i * 15).filter((t) => t > world.now + 8)
   const wanted = edits.by ?? read.by ?? (kind === 'help' && next?.place === to ? next.start : 17 * 60)
   const by = edits.by ?? read.by ?? (wanted > world.now + 8 ? wanted : times[times.length - 1])
@@ -105,6 +105,12 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
       )}
       {started && (
         <div className="details">
+          {read.ambiguity && (
+            <p className="muted" role="status">
+              {read.ambiguity === 'multiple' ? 'This sounds like more than one kind of help.' : 'We couldn’t tell what kind of help you need.'}
+              {' '}Check the choice below before you continue.
+            </p>
+          )}
           <div className="segments" role="radiogroup" aria-label="Kind of help">
             {([['help', 'Walk with me'], ['coaching', 'Explain it'], ['notes', 'Notes']] as const).map(([k, label]) => (
               <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => edit({ kind: k })} /><span>{label}</span></label>
