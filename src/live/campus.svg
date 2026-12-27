@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 170" fill="none">
+  <defs>
+    <g id="tree">
+      <ellipse cx="5" cy="5" rx="13" ry="10" fill="#386141" opacity=".22"/>
+      <circle cy="-2" r="11" fill="#548058"/>
+      <circle cx="-2" cy="-5" r="9" fill="#679960"/>
+      <circle cx="-4" cy="-8" r="4" fill="#7ead66"/>
+    </g>
+    <g id="hall">
+      <path fill="#3a643f" opacity=".2" d="M-40-18H48V36H-40z"/>
+      <rect x="-45" y="-24" width="90" height="54" fill="#b58264" rx="2"/>
+      <path stroke="#fbefd6" stroke-width="5" stroke-dasharray="6 5" d="M-40 25H40"/>
+      <path d="M-46-25H46V20H-46z" fill="#f9e1c1"/>
+      <path d="M-43-22H43V17H-43z" fill="#d88559"/>
+      <path d="M-43-22H43L23-2H-23Z" fill="#eea477"/>
+      <path d="M43-22V17L23-2Z" fill="#bb6844"/>
+      <path d="M-23-2H23" stroke="#f9bb8e" stroke-width="2"/>
+    </g>
+    <g id="pin">
+      <ellipse rx="12" ry="4" fill="#17243b" opacity=".17"/>
+      <path d="M0 0C-3-4-19-18-19-30a19 19 0 1 1 38 0C19-18 3-4 0 0Z" fill="currentColor" stroke="white" stroke-width="3"/>
+      <circle cy="-35" r="5" fill="inherit"/>
+      <path d="M-9-22a9 7 0 0 1 18 0Z" fill="inherit"/>
+    </g>
+  </defs>
+  <path fill="#b5cd93" d="M0 0h480v170H0z"/>
+  <path d="M-5 32Q68 0 105 78T241 172H-5ZM301 0Q310 69 390 60T492 117V0" fill="#a9c07f"/>
+  <path stroke="#f7edce" stroke-width="19" d="M-5 108H216Q244 108 244 80V68Q244 54 264 54H490M84-10V180M392-10V180M180-10V108M309 54V180"/>
+  <path stroke="#f7edce" stroke-width="9" d="M-10 149H260M43 43H154M245 21H392M372 110H500"/>
+  <use href="#hall" x="28" y="33"/>
+  <use href="#hall" x="318" y="-12"/>
+  <use href="#hall" x="462" y="110"/>
+  <use href="#hall" x="226" y="161"/>
+  <g>
+    <use href="#tree" x="100" y="20"/><use href="#tree" x="117" y="13"/>
+    <use href="#tree" x="50" y="79"/><use href="#tree" x="22" y="129"/>
+    <use href="#tree" x="217" y="39"/><use href="#tree" x="205" y="21"/>
+    <use href="#tree" x="125" y="143"/><use href="#tree" x="103" y="134"/>
+    <use href="#tree" x="278" y="100"/><use href="#tree" x="268" y="120"/>
+    <use href="#tree" x="350" y="93"/><use href="#tree" x="364" y="109"/>
+    <use href="#tree" x="427" y="21"/><use href="#tree" x="449" y="15"/>
+    <use href="#tree" x="414" y="154"/>
+  </g>
+  <path stroke="#17243b" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 9" d="M133 108H216Q244 108 244 80V68Q244 54 264 54H340"/>
+  <use href="#pin" x="133" y="108" color="#c22d3a" fill="#fff"/>
+  <use href="#pin" x="340" y="61" color="#ffc629" fill="#17243b"/>
+</svg>
