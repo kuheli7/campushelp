@@ -21,7 +21,7 @@ export function Campus() {
       </section>
       <section className="card">
         <h2>Close a path</h2>
-        <p>Matches that no longer work are replanned straight away.</p>
+        <p>If a match stops working, we try again at once and tell you if no one else is free.</p>
         <label className="check"><input type="checkbox" checked={closed.has('ramp')} onChange={(e) => store.setClosed('ramp', e.target.checked)} />Ramp to Block C</label>
         <label className="check"><input type="checkbox" checked={closed.has('avenue')} onChange={(e) => store.setClosed('avenue', e.target.checked)} />Path to Block B</label>
         <p className="notice" role="status">{notice}</p>

@@ -17,7 +17,7 @@ function checkEveryone(w: World) {
       const a = p.busy[i - 1]
       const b = p.busy[i]
       expect(b.start).toBeGreaterThanOrEqual(a.end)
-      if (a.kind === 'job' || b.kind === 'job') expect(a.end + w.routes.minutes(a.endPlace, b.place)).toBeLessThanOrEqual(b.start)
+      if (a.kind === 'job' || b.kind === 'job') expect(a.end + w.routes.minutes(a.endPlace, b.place, { stepFree: p.stepFree })).toBeLessThanOrEqual(b.start)
     }
   }
 }
@@ -181,8 +181,11 @@ describe('the demo story', () => {
     const w = new World({ startAt: 615 })
     const r = w.post({ kind: 'coaching', title: '3NF', from: 'commons', to: 'commons', topicId: 'normal', deadline: 1020, duration: 30, stepFree: false, womenOnly: false })
     const before = { ...r.match! }
+    w.setClosed('ramp', true)
+    expect(r.match).toEqual(before)
+    // The avenue, in contrast, changes the coach's onward walk to Block A.
     w.setClosed('avenue', true)
-    if (before.place !== 'commons') expect(r.match).toEqual(before)
+    expect(r.match).toEqual({ ...before, detour: 2 })
   })
   it('puts the helper and Meera in the same place for the whole walk', () => {
     const { w, r } = start()
@@ -261,14 +264,19 @@ describe('being the helper', () => {
     w.setHelping(true)
     return w
   }
-  it('is never matched without being asked', () => {
+  const ordinaryOffer = () => {
+    const w = start()
+    w.advance(652 - w.now)
+    expect(w.offer?.request.kind).toBe('coaching')
+    return w
+  }
+  it('is never matched without opting in', () => {
     const w = new World({ seed: 15, withVolunteer: true })
     w.advance(DAY_END)
     expect(w.requests.some((r) => r.match?.helperId === VOLUNTEER)).toBe(false)
   })
-  it('offers an injury nearby, and yes means a real, feasible job', () => {
-    const w = start()
-    expect(w.stageInjury()).toBe(true)
+  it('offers ordinary requests, and yes means a real, feasible job', () => {
+    const w = ordinaryOffer()
     const r = w.offer!.request
     expect(r.status).toBe('open')
     expect(w.accept()).toBe(true)
@@ -279,29 +287,25 @@ describe('being the helper', () => {
     expect(w.job()).toBeUndefined()
   })
   it('asks someone else straight away after a no, or after no answer', () => {
-    const no = start()
-    no.stageInjury()
+    const no = ordinaryOffer()
     const a = no.offer!.request
     no.decline()
     expect(a.match?.helperId).not.toBe(VOLUNTEER)
     expect(a.excluded).toContain(VOLUNTEER)
-    const silent = start()
-    silent.stageInjury()
+    const silent = ordinaryOffer()
     const b = silent.offer!.request
     silent.advance(6)
     expect(silent.offer?.request).not.toBe(b)
     expect(b.excluded).toContain(VOLUNTEER)
   })
   it('passes an offer on at once when a closed path makes it impossible', () => {
-    const w = start()
-    w.stageInjury()
+    const w = ordinaryOffer()
     const r = w.offer!.request
     w.setClosed('ramp', true)
     if (w.offer?.request === r) { expect(w.accept()).toBe(true); expect(w.job()).toBe(r) } else expect(r.excluded).toContain(VOLUNTEER)
   })
   it('keeps the offered times true while it waits', () => {
-    const w = start()
-    w.stageInjury()
+    const w = ordinaryOffer()
     w.advance(3)
     if (!w.offer) return
     const shown = w.offer.option.start
@@ -311,8 +315,7 @@ describe('being the helper', () => {
   it('does not send an injured player back to the game', () => {
     const w = start()
     w.stageInjury()
-    const r = w.offer!.request
-    w.accept()
+    const r = w.requests.at(-1)!
     w.advance(r.match!.end - w.now + 10)
     expect(['football', 'badminton']).not.toContain(w.placeOf(r.requesterId))
   })

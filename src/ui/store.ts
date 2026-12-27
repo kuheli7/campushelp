@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ClosureId, PlaceId } from '../engine/campus'
+import { clock } from '../engine/parse'
 import type { Request } from '../engine/types'
 import { DAY_END, World, type NewRequest } from '../engine/world'
 
@@ -7,6 +8,7 @@ const START = 10 * 60 + 15 // Meera is in the library, with class at 11:00
 const SEED = 15 // which simulated day the app opens on
 const RATE = { normal: 0.4, fast: 4 } // campus minutes per second
 const READING = 0.25 // while a request waits for your answer, time slows down so you can read it
+const STILL_LOOKING = 'No one else is free yet. We’re still looking.'
 export const TABS = ['Ask', 'Help', 'Notes', 'Campus', 'Proof'] as const
 export type Tab = (typeof TABS)[number]
 export const SEARCH_MS = 2000
@@ -73,13 +75,13 @@ class Store {
   private watchJob() {
     const job = this.world.job()
     const offer = this.world.offer?.request ?? null
-    if (this.offered && offer !== this.offered && job !== this.offered) this.helpNotice = `${this.world.people[this.offered.requesterId].name.split(' ')[0]}’s request has gone to someone else.`
+    if (this.offered && offer !== this.offered && job !== this.offered) this.helpNotice = this.offered.match ? `${this.world.people[this.offered.requesterId].name.split(' ')[0]}’s request has gone to someone else.` : STILL_LOOKING
     this.offered = offer
     if (job) { this.jobId = job.id; this.justHelped = null; this.helpNotice = ''; return }
     if (this.jobId === null) return
     const r = this.world.requests.find((x) => x.id === this.jobId)
     if (r?.status === 'done') this.justHelped = r.id
-    else this.helpNotice = 'That route changed, so someone else is going instead.'
+    else this.helpNotice = r?.match ? 'That route changed, so someone else is going instead.' : STILL_LOOKING
     this.jobId = null
   }
 
@@ -104,7 +106,13 @@ class Store {
     this.world.setHelping(true)
     this.playing = true
     this.helpNotice = ''
-    if (!this.world.offer) this.world.stageInjury()
+    if (this.world.stageInjury()) {
+      const r = this.world.requests.at(-1)!
+      const name = this.world.people[r.requesterId].name.split(' ')[0]
+      this.helpNotice = r.match
+        ? `${name} is hurt. ${this.world.people[r.match.helperId].name.split(' ')[0]} can get there first, at ${clock(r.match.start)}.`
+        : STILL_LOOKING
+    }
     this.watchJob()
     this.emit()
   }
@@ -115,7 +123,13 @@ class Store {
     this.watchJob()
     this.emit()
   }
-  decline() { this.world.decline(); this.offered = this.world.offer?.request ?? null; this.helpNotice = 'No problem. Someone else has been asked.'; this.emit() }
+  decline() {
+    const r = this.world.offer?.request
+    this.world.decline()
+    this.offered = null
+    this.helpNotice = r?.match ? 'No problem. Someone else is going.' : STILL_LOOKING
+    this.emit()
+  }
   dropJob(id: number) {
     this.world.cancelHelper(id)
     const r = this.world.requests.find((x) => x.id === id)
@@ -131,7 +145,8 @@ class Store {
     this.playing = true
     this.speed = 'normal'
     while (!this.world.offer && !this.world.job() && this.world.now < DAY_END) this.world.advance(1)
-    if (!this.world.offer) this.helpNotice = 'That was the last request today.'
+    this.watchJob()
+    if (!this.world.offer && !this.world.job()) this.helpNotice = 'That was the last request today.'
     this.emit()
   }
 
@@ -176,10 +191,13 @@ class Store {
     this.emit()
   }
   setClosed(id: ClosureId, closed: boolean) {
-    const n = this.world.setClosed(id, closed)
+    const { replaced, waiting } = this.world.setClosed(id, closed)
     this.watchJob()
     const what = id === 'ramp' ? 'The ramp' : 'The path to Block B'
-    this.notice = `${what} is ${closed ? 'closed' : 'open again'}. ${n === 0 ? 'No upcoming matches needed changing.' : `${n} upcoming ${n === 1 ? 'match was' : 'matches were'} replanned.`}`
+    const changes = []
+    if (replaced) changes.push(`${replaced} upcoming ${replaced === 1 ? 'match was' : 'matches were'} replanned.`)
+    if (waiting) changes.push(`${waiting} ${waiting === 1 ? 'request is' : 'requests are'} still open. ${STILL_LOOKING}`)
+    this.notice = `${what} is ${closed ? 'closed' : 'open again'}. ${changes.join(' ') || 'No upcoming matches needed changing.'}`
     this.emit()
   }
   setPreview(p: Preview | null) {
