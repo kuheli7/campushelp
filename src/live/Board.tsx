@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { csv } from './csv'
-import { active, declined, paused, requests, type Room } from './room'
+import { active, completed, confirmations, declined, paused, requests, type Room } from './room'
 import { link, time } from './session'
 
 function download(room: Room) {
@@ -32,7 +32,7 @@ export function Board({ room, code, local, now, close, join }: Props) {
   const walks = requests(room)
   const current = walks.filter(([, r]) => active(r.decision))
   const matched = walks.filter(([, r]) => r.decision?.matchedAt).length
-  const arrived = walks.filter(([, r]) => r.decision?.arrivedAt).length
+  const arrived = walks.filter(([, r]) => completed(r)).length
   const passed = walks.reduce((n, [, r]) => n + declined(r.decision), 0)
   return <div className="stack board">
     <div className="spread">
@@ -68,7 +68,7 @@ export function Board({ room, code, local, now, close, join }: Props) {
         const d = r.decision
         const other = room.people?.[d?.helper ?? '']?.name
         return <div className="leg" key={key}>
-          <strong>{room.people?.[r.asker]?.name} · {d?.phase === 'walking' ? `Matched with ${other}` : other ? `Asking ${other}` : 'Checking'}</strong>
+          <strong>{room.people?.[r.asker]?.name} · {d?.phase === 'walking' ? `Matched with ${other}` : other ? `Asking ${other}` : d?.phase === 'waiting' ? 'Waiting' : 'Checking'}</strong>
           <p>{room.places[r.from]} → {room.places[r.to]} by {time(r.deadline)}{r.stepFree && ' · No stairs'}</p>
         </div>
       })}
@@ -81,14 +81,20 @@ export function Board({ room, code, local, now, close, join }: Props) {
       </div>
       {walks.map(([key, r]) => {
         const d = r.decision
+        const taps = confirmations(r)
         const count = Object.values(r.answers ?? {}).filter(a => a.use || a.comment).length
         const state = d?.phase === 'unfilled' ? 'No match' : d?.phase === 'cancelled' ? 'Cancelled'
-          : d?.phase === 'arrived' ? 'Arrived' : d?.phase === 'walking' ? 'Matched' : 'Open'
+          : completed(r) ? 'Arrived' : d?.phase === 'walking' ? 'Matched' : d?.phase === 'waiting' ? 'Waiting' : 'Open'
         return <div key={key}>
           <div className="spread"><strong>{time(r.postedAt)} → {time(r.deadline)}</strong><span>{state}</span></div>
           <p className="fine">{Object.keys(d?.checked ?? {}).length} checked · {declined(d)} declined · {count} responses</p>
+          {(taps.askerHere || taps.helperHere) && <div className="fine">
+            <p>Here · Asker {taps.askerHere ? time(taps.askerHere) : '—'} · Helper {taps.helperHere ? time(taps.helperHere) : '—'}</p>
+            <p>Arrival · Asker {taps.askerArrived ? time(taps.askerArrived) : '—'} · Helper {taps.helperArrived ? time(taps.helperArrived) : '—'}</p>
+          </div>}
         </div>
       })}
+      <p className="fine">CSV with names removed. Times are minutes since the room opened. Only comments approved for the report are included.</p>
       <button className="primary" onClick={() => download(room)}>Download CSV</button>
     </section>
     {confirm ? <>

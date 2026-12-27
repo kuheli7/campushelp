@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Board } from './Board'
-import { Join, Setup } from './Forms'
+import { Join, Privacy, Setup } from './Forms'
 import { Participant } from './Participant'
-import { CODE, decisions, LIFETIME, randomId, type Room } from './room'
+import { CODE, LIFETIME, matchingPaused, organiserChanges, randomId, type Room } from './room'
 import { link, recall, remember, time, type Actions, type Run, type Seat } from './session'
 import { FirebaseTransport, LocalTransport, type Transport } from './transport'
 
 const params = new URLSearchParams(location.search)
 const local = params.get('local') === '1'
 const initial = params.get('room')?.toUpperCase() ?? ''
+const databaseURL = import.meta.env.VITE_LIVE_DB_URL?.trim()
 
 function Shell({ children, hero = false }: { children: ReactNode; hero?: boolean }) {
   return <main>
@@ -19,7 +20,7 @@ function Shell({ children, hero = false }: { children: ReactNode; hero?: boolean
     {hero && <div className="campus" aria-hidden="true" />}
     <div className="sheet">
       {children}
-      <footer>Real people. Only first names are stored, and the room is deleted after 2 hours.</footer>
+      {hero && <Privacy />}
     </div>
   </main>
 }
@@ -28,10 +29,9 @@ function Fallback() {
   return <div className="stack">
     <h1>Try it with friends</h1>
     <p>Ask a classmate to walk with you and carry your bag. We’ll check that they can still get to class.</p>
-    <div className="leg">
-      <strong>Live rooms aren’t set up yet.</strong>
-      <p className="muted">Check the database URL and your connection to use separate phones.</p>
-    </div>
+    {databaseURL
+      ? <p className="notice">Couldn’t connect to live rooms. Check your connection and try again.</p>
+      : <p>This page connects real phones once a room database is set up. You can try it now in two windows on this computer.</p>}
     <a className="primary" href={link(true)}>Try it in two windows on this computer</a>
     <p className="fine">Both windows need to be in the same browser.</p>
   </div>
@@ -103,7 +103,7 @@ function RoomView({ db, code, run }: Actions) {
       return
     }
     if (!owner) return
-    const changes = decisions(room, now)
+    const changes = organiserChanges(room, now)
     if (!Object.keys(changes).length) return
     pending.current = true
     void db.patch(code, changes)
@@ -120,17 +120,20 @@ function RoomView({ db, code, run }: Actions) {
   if (now >= expires || room === null) return <div className="stack">
     <h1>This room has closed</h1>
     <a className="plain" href={link(local)}>Back to rooms</a>
+    <Privacy />
   </div>
-  if (!room) return offline ? <Fallback /> : <p role="status">Opening room {code}…</p>
+  if (!room) return offline ? <><Fallback /><Privacy /></> : <p role="status">Opening room {code}…</p>
+  const showJoin = !person && (!owner || joining)
   return <div className="stack">
     <div className="spread fine">
       <strong>{person ? room.people![person].name + ' · ' + code : owner && !joining ? 'Room board' : 'Room ' + code}</strong>
-      <span>Closes at {time(expires)}</span>
+      <span>Locks at {time(expires)}</span>
     </div>
     {(offline || failed) && <p role="alert" className="notice">Connection interrupted. Trying again…</p>}
+    {matchingPaused(room, now) && <p role="alert" className="notice">Matching is paused: the organiser's phone is offline.</p>}
     <fieldset disabled={offline} className="stack">
-      {person ? <Participant room={room} id={person} now={now} change={changes => run(() => db.patch(code, changes))} />
-        : (!owner || joining) && <Join db={db} code={code} run={run} room={room} enter={enter} />}
+      {person && <Participant room={room} id={person} now={now} change={changes => run(() => db.patch(code, changes))} />}
+      {showJoin && <Join db={db} code={code} run={run} room={room} enter={enter} />}
       {!owner && !person && <a className="quiet" href={link(local)}>Back to rooms</a>}
       {owner && joining && <button className="quiet" onClick={() => setJoining(false)}>Back to board</button>}
       {owner && !joining && <>
@@ -140,11 +143,12 @@ function RoomView({ db, code, run }: Actions) {
           close={() => run(() => db.remove(code))} />
       </>}
     </fieldset>
+    {!showJoin && <Privacy />}
   </div>
 }
 
 export function App() {
-  const [db, setDb] = useState<Transport | null | undefined>(() => local ? new LocalTransport() : undefined)
+  const [db, setDb] = useState<Transport | null | undefined>(() => local ? new LocalTransport() : databaseURL ? undefined : null)
   const [code, setCode] = useState(CODE.test(initial) ? initial : '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -153,7 +157,7 @@ export function App() {
     if (db !== undefined) return
     async function connect() {
       try {
-        const firebase = new FirebaseTransport(import.meta.env.VITE_LIVE_DB_URL ?? '')
+        const firebase = new FirebaseTransport(databaseURL)
         await firebase.read(CODE.test(initial) ? initial : randomId(4))
         setDb(firebase)
       } catch {

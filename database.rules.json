@@ -8,11 +8,12 @@
       "$code": {
         ".read": "$code.matches(/^[A-HJ-NP-Z]{4}$/) && (!data.exists() || now < data.child('createdAt').val() + 7200000)",
         ".write": "$code.matches(/^[A-HJ-NP-Z]{4}$/) && ((!data.exists() && newData.child('createdAt').val() == now) || (data.exists() && now < data.child('createdAt').val() + 7200000))",
-        ".validate": "newData.hasChildren(['name', 'createdAt', 'owner', 'places', 'routes'])",
+        ".validate": "newData.hasChildren(['name', 'createdAt', 'heartbeatAt', 'owner', 'places', 'routes'])",
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40 && !newData.val().matches(/.*[\\r\\n].*/)" },
         "owner": { ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z]{16}$/)" },
         // Server resolves { ".sv": "timestamp" } to now. Do not allow extending the lifetime.
         "createdAt": { ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == now) || newData.val() == data.val())" },
+        "heartbeatAt": { ".validate": "newData.isNumber() && (newData.val() == now || newData.val() == data.val())" },
         // Only s0 through s5. Pairs have the lower index first.
         "places": {
           ".validate": "newData.hasChildren(['s0', 's1'])",
@@ -21,9 +22,9 @@
         "routes": {
           ".validate": "newData.hasChildren(['s0s1'])",
           "$pair": {
-            ".validate": "$pair.matches(/^(s0s[1-5]|s1s[2-5]|s2s[3-5]|s3s[45]|s4s5)$/) && newData.hasChildren(['walk'])",
+            ".validate": "$pair.matches(/^(s0s[1-5]|s1s[2-5]|s2s[3-5]|s3s[45]|s4s5)$/) && newData.hasChildren(['walk', 'stepFree'])",
             "walk": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 120 && newData.val() % 1 == 0" },
-            "stepFree": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 120 && newData.val() % 1 == 0" },
+            "stepFree": { ".validate": "(newData.isBoolean() && newData.val() == false) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 120 && newData.val() % 1 == 0)" },
             "$other": { ".validate": false }
           }
         },
@@ -34,6 +35,7 @@
             ".validate": "$person.matches(/^p([0-9]|[12][0-9])$/) && newData.hasChildren(['name'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20 && !newData.val().matches(/.*[\\r\\n].*/) && !newData.val().matches(/.*\\s.*/)" },
             "paused": { ".validate": "newData.isBoolean()" },
+            "woman": { ".validate": "newData.isBoolean()" },
             "readyAt": { ".validate": "newData.isNumber() && (newData.val() == now || newData.val() == data.val())" },
             "schedule": {
               ".validate": "newData.hasChildren(['here', 'next', 'starts'])",
@@ -48,19 +50,20 @@
         "requests": {
           ".validate": "newData.hasChildren()",
           "$id": {
-            ".validate": "$id.matches(/^[A-HJ-NP-Z]{16}$/) && newData.hasChildren(['asker', 'postedAt', 'from', 'to', 'deadline', 'stepFree']) && newData.child('from').val() != newData.child('to').val()",
+            ".validate": "$id.matches(/^[A-HJ-NP-Z]{16}$/) && newData.hasChildren(['asker', 'postedAt', 'from', 'to', 'deadline', 'stepFree', 'womenOnly']) && newData.child('from').val() != newData.child('to').val()",
             "asker": { ".validate": "newData.isString() && newData.val().matches(/^p([0-9]|[12][0-9])$/)" },
             "postedAt": { ".validate": "newData.isNumber() && (newData.val() == now || newData.val() == data.val())" },
             "from": { ".validate": "newData.isString() && newData.val().matches(/^s[0-5]$/)" },
             "to": { ".validate": "newData.isString() && newData.val().matches(/^s[0-5]$/)" },
             "stepFree": { ".validate": "newData.isBoolean()" },
+            "womenOnly": { ".validate": "newData.isBoolean()" },
             "deadline": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4102444800000 && newData.val() % 1 == 0" },
             "withdrawn": { ".validate": "newData.isNumber() && (newData.val() == now || newData.val() == data.val())" },
             // The organiser advances the revision. Replies and feedback have independent paths.
             "decision": {
-              ".validate": "newData.hasChildren(['revision', 'phase']) && (newData.child('phase').val() == 'unfilled' || newData.child('phase').val() == 'cancelled' || newData.hasChildren(['helper','offeredAt','meetAt','extra']))",
+              ".validate": "newData.hasChildren(['revision', 'phase']) && (newData.child('phase').val() == 'waiting' || newData.child('phase').val() == 'unfilled' || newData.child('phase').val() == 'cancelled' || newData.hasChildren(['helper','offeredAt','replyBy','meetAt','extra'])) && (newData.child('phase').val() != 'arrived' || newData.hasChildren(['matchedAt','metAt','arrivedAt']))",
               "revision": { ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || newData.val() == data.val() + 1)" },
-              "phase": { ".validate": "newData.isString() && newData.val().matches(/^(offered|walking|arrived|unfilled|cancelled)$/)" },
+              "phase": { ".validate": "newData.isString() && newData.val().matches(/^(waiting|offered|walking|arrived|unfilled|cancelled)$/)" },
               "checked": {
                 ".validate": "newData.hasChildren()",
                 "$slot": { ".validate": "$slot.matches(/^p([0-9]|[12][0-9])$/) && newData.val() == true" }
@@ -72,6 +75,7 @@
               "lastCancel": { ".validate": "newData.isString() && newData.val().matches(/^p([0-9]|[12][0-9])$/)" },
               "helper": { ".validate": "newData.isString() && newData.val().matches(/^p([0-9]|[12][0-9])$/)" },
               "offeredAt": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4102444800000 && newData.val() % 1 == 0" },
+              "replyBy": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4102444800000 && newData.val() % 1 == 0" },
               "meetAt": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4102444800000 && newData.val() % 1 == 0" },
               "extra": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 360 && newData.val() % 1 == 0" },
               "matchedAt": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4102444800000 && newData.val() % 1 == 0" },
@@ -98,6 +102,7 @@
               "$who": {
                 ".validate": "$who.matches(/^(helper|asker)$/) && newData.hasChildren(['done'])",
                 "done": { ".validate": "newData.val() == true" },
+                "share": { ".validate": "newData.isBoolean()" },
                 "use": { ".validate": "newData.isString() && newData.val().matches(/^(Yes|Maybe|No)$/)" },
                 "comment": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 140 && !newData.val().matches(/.*[\\r\\n].*/)" },
                 "$other": { ".validate": false }

@@ -54,7 +54,7 @@ input::placeholder { color: #6a7589; }
 input:hover, select:hover { border-color: #b4bdcc; }
 input:focus-visible, select:focus-visible { outline: 0; border-color: var(--focus); box-shadow: 0 0 0 3px rgb(43 98 217 / .2); }
 .check { font-weight: 500; min-height: 44px; }
-.check input { width: 1.2rem; height: 1.2rem; accent-color: var(--ink); }
+.check input { flex: none; width: 1.2rem; height: 1.2rem; accent-color: var(--ink); }
 .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--soft); border-radius: 10px; padding: 3px; }
 .segments input { position: absolute; opacity: 0; pointer-events: none; }
 .segments span { justify-content: center; min-height: 44px; padding: .3rem .3rem .2rem; border-radius: 8px; color: var(--muted); font-size: .95rem; cursor: pointer; }
@@ -70,6 +70,10 @@ input:focus-visible, select:focus-visible { outline: 0; border-color: var(--focu
 .dot { flex: none; width: .6rem; height: .6rem; background: var(--helper); border-radius: 50%; }
 .asker { background: var(--asker); color: #fff; }
 .leg { background: var(--soft); border-radius: 12px; padding: .85rem 1rem .8rem; }
+fieldset.leg { gap: .15rem; padding-top: .4rem; }
+.leg legend { border-radius: 8px; background: var(--soft); padding: .4rem .6rem 0; margin-left: -.6rem; font-weight: 700; }
+.leg input[type=number] { margin-top: 0; }
+.leg input[type=number]:disabled { background: transparent; border-style: dashed; }
 .stops, .facts { list-style: none; padding: 0; display: grid; gap: .8rem; }
 .stops li { position: relative; display: flex; justify-content: space-between; gap: 1rem; padding-left: 1.7rem; font-weight: 700; }
 .stops time { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
