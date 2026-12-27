@@ -1,5 +1,5 @@
 import { MEETING_PLACES, PLACES, Routes, placeById, pointAlong, type ClosureId, type PlaceId, type Point } from './campus'
-import { askerSlots, bestOption, canOffer, fits, matchOneByOne, matchTogether, reach, toMatch, willing, type Option, type Pairing } from './match'
+import { askerSlots, bestOption, canOffer, COACHING_MINUTES, finishBy, fits, gapPlan, matchOneByOne, matchTogether, reach, toMatch, willing, type Option, type Pairing } from './match'
 import { makePeople, ME, seatAt, VOLUNTEER, type PeopleOptions } from './people'
 import { makeRng } from './rng'
 import { TOPICS } from './topics'
@@ -7,7 +7,7 @@ import type { Busy, Person, Request } from './types'
 
 export type Strategy = 'together' | 'greedy' | 'oneByOne' | 'askAround'
 export type WorldOptions = PeopleOptions & { seed?: number; requests?: number; startAt?: number; strategy?: Strategy; cancelRate?: number }
-export type NewRequest = Pick<Request, 'kind' | 'title' | 'from' | 'to' | 'topicId' | 'deadline' | 'duration' | 'stepFree' | 'womenOnly' | 'urgent'>
+export type NewRequest = Pick<Request, 'kind' | 'title' | 'from' | 'to' | 'topicId' | 'deadline' | 'startAt' | 'duration' | 'stepFree' | 'womenOnly' | 'urgent'>
 export type Planned = NewRequest & { at: number; requesterId: number; helperCancels: boolean }
 
 export const DAY_START = 8 * 60 + 30
@@ -34,6 +34,7 @@ export class World {
   private missed = new Map<number, { lesson: Busy; left: Busy | null }>()
   private asked = new Map<number, { helperId: number; replyAt: number }>()
   private nextId = 1
+  private injuryStaged = false
   private trips = new Map<string, number>()
   private ranks = new Map<string, number>()
   private groupWalks = new Map<number, { walk: Busy; shift: number }>()
@@ -72,25 +73,26 @@ export class World {
         continue
       }
       out.push(coaching
-        ? { ...shared, at: prev.end + 2, kind: 'coaching', title: `Stuck on ${topic.name}`, from: 'commons', to: 'commons', topicId: topic.id, deadline: next.start - 1, duration: 30 }
+        ? { ...shared, at: prev.end + 2, kind: 'coaching', title: `Stuck on ${topic.name}`, from: 'commons', to: 'commons', topicId: topic.id, deadline: next.start - 1, duration: COACHING_MINUTES }
         : { ...shared, at: Math.max(prev.end + 2, next.start - lead), kind: 'help', title: stepFree ? 'Carry a bag, no stairs' : 'Carry a bag to class', from, to: next.place, deadline: next.start, duration: 0 })
     }
     return out.sort((a, b) => a.at - b.at)
   }
 
-  /**
-   * Someone hurt doesn't sit through a class first. If that is what stops help reaching them, they leave the class
-   * they are in, or miss the next one. Remembered, so cancelling the request puts the class back.
-   */
-  private missClass(r: Request) {
+  /** Try the injury with and without competing bookings. Keep later plans if the pickup is just as quick. */
+  private prioritiseInjury(r: Request) {
     const p = this.people[r.requesterId]
     const now = Math.ceil(this.now)
-    const lesson = p.busy.find((b) => b.kind === 'class' && b.end > now && b.start < r.deadline)
-    if (!lesson) return
-    const left: Busy | null = lesson.start < now ? { ...lesson, end: now } : null
-    const trial = this.settled({ ...p, busy: p.busy.flatMap((b) => (b !== lesson ? [b] : left ? [left] : [])) }, this.walkOf(p))
-    // A slot after class must not hide an earlier pickup. Keep the lesson if the
-    // same help is already possible without missing it.
+    const lesson = p.busy.find((b) => b.kind === 'class' && b.end > now && b.start < finishBy(r))
+    const bookings = this.requests.filter((x) => x.requesterId === p.id && !x.urgent &&
+      (x.status === 'matched' || x.status === 'active') && x.match!.end > this.now)
+      .sort((a, b) => a.match!.start - b.match!.start)
+    if (!lesson && !bookings.length) return
+    const left = lesson && lesson.start < now ? { ...lesson, end: now } : null
+    const removed = new Set<number>()
+    const available = (person: Person) => removed.size
+      ? { ...person, busy: person.busy.filter((b) => !b.jobId || !removed.has(b.jobId)) }
+      : person
     const earliest = (asker: Person) => {
       const slots = askerSlots(asker, r, now, this.routes)
       if (!slots.length) return Infinity
@@ -98,15 +100,35 @@ export class World {
       for (const person of this.people) {
         const helper = this.onDuty(person)
         if (!canOffer(helper, r)) continue
-        const option = bestOption(this.settled(helper), slots, r, now, this.routes)
+        const option = bestOption(this.settled(available(helper)), slots, r, now, this.routes)
         if (option) start = Math.min(start, option.start)
         if (start === slots[0].start) break
       }
       return start
     }
-    if (earliest(trial) >= earliest(this.settled(p))) return
-    this.missed.set(r.id, { lesson, left })
-    p.busy = trial.busy
+    let best = Infinity
+    let cancel = 0
+    let skip = false
+    for (let i = 0; i <= bookings.length && best > now + 1; i++) {
+      if (i) removed.add(bookings[i - 1].id)
+      const asker = this.settled(available(p))
+      const start = earliest(asker)
+      if (start < best) { best = start; cancel = i; skip = false }
+      if (!lesson || best === now + 1) continue
+      const busy = asker.busy.flatMap((b) => b !== lesson ? [b] : left ? [left] : [])
+      const sooner = earliest({ ...asker, busy })
+      if (sooner < best) { best = sooner; cancel = i; skip = true }
+    }
+    for (const booking of bookings.slice(0, cancel)) {
+      r.cancelled ??= []
+      r.cancelled.push({ kind: booking.kind, title: booking.title, helperId: booking.match!.helperId })
+      this.release(booking)
+      this.withdraw(booking.id)
+    }
+    if (skip && lesson) {
+      this.missed.set(r.id, { lesson, left })
+      p.busy = this.settled(p).busy.flatMap((b) => b !== lesson ? [b] : left ? [left] : [])
+    }
   }
 
   private attendAgain(r: Request) {
@@ -132,13 +154,18 @@ export class World {
   /** Requests that will come in later today, for the matching puzzle. */
   upcoming(): readonly Planned[] { return this.planned }
 
+  /** Check Meera's own time and travel before looking for volunteers. */
+  fitsMyDay(r: NewRequest): boolean {
+    return askerSlots(this.settled(this.people[ME]), r, Math.ceil(this.now), this.routes).length > 0
+  }
+
   post(r: NewRequest, requesterId = ME): Request {
     const mine = requesterId === ME
     const stepFree = r.stepFree || this.people[requesterId].stepFree
     const req: Request = { ...r, stepFree, id: this.nextId++, requesterId, postedAt: this.now, status: 'open', excluded: [], rematches: 0, mine }
     if (mine && this.goneHome()) return { ...req, status: 'unfilled' }
     this.requests.push(req)
-    if (req.urgent) this.missClass(req)
+    if (req.urgent) this.prioritiseInjury(req)
     if (mine) this.matchOpen([req])
     return req
   }
@@ -172,7 +199,7 @@ export class World {
         this.willCancel.delete(r.id)
         this.cancelHelper(r.id)
       }
-      if (r.status === 'open' && (r.deadline <= this.now || (r.mine && this.goneHome()))) r.status = 'unfilled'
+      if (r.status === 'open' && ((r.startAt ?? finishBy(r)) <= this.now || (r.mine && this.goneHome()))) r.status = 'unfilled'
     }
     if (this.offer && this.now >= this.offer.until) this.decline()
     else this.refreshOffer()
@@ -247,13 +274,14 @@ export class World {
 
   /** For the demo: someone playing right now gets hurt, and the person using the app could reach them. */
   stageInjury(): boolean {
-    if (this.offer || this.job()) return false
+    if (this.injuryStaged || this.offer || this.job()) return false
     for (const p of this.people) {
       const from = this.placeOf(p.id)
       if (p.id === ME || p.you || !from || !placeById[from].ground || p.busy.some((b) => b.kind === 'job' && b.end > this.now)) continue
       const r: NewRequest = { kind: 'help', title: injury(from), from, to: 'health', deadline: Math.floor(this.now) + 40, duration: 0, stepFree: true, womenOnly: false, urgent: true }
       const trial: Request = { ...r, id: -1, requesterId: p.id, postedAt: this.now, status: 'open', excluded: [], rematches: 0, mine: false }
       if (!this.optionForVolunteer(trial)) continue
+      this.injuryStaged = true
       this.matchOpen([this.post(r, p.id)])
       return true
     }
@@ -264,6 +292,12 @@ export class World {
   placeOf(id: number): PlaceId | null {
     const at = this.positionOf(id, this.now)
     return at ? (PLACES.find((p) => p.door.x === at.x && p.door.z === at.z)?.id ?? null) : null
+  }
+
+  /** A student already walking can meet someone where that walk ends. */
+  nextStop(id: number): PlaceId | undefined {
+    const p = this.people[id]
+    return this.legAt(p, this.now)?.to ?? p.busy.find((b) => b.kind === 'walk' && b.start <= this.now && this.now < b.end)?.endPlace
   }
 
   private matchOpen(all: Request[]) {
@@ -392,6 +426,7 @@ export class World {
 
   private stillWorks(r: Request): boolean {
     const { helperId, place: from, to, start, end } = r.match!
+    if (end > finishBy(r) || (r.startAt !== undefined && r.startAt !== start)) return false
     const assisted = r.kind === 'help'
     if (assisted && this.routes.minutes(from, to, { stepFree: r.stepFree, assisted }) > end - start) return false
     const check = (personId: number) => {
@@ -427,7 +462,7 @@ export class World {
     const next = p.busy[i + 1]
     if (t < b.end) return b.kind === 'class' && id !== ME ? null : t
     if (!next || id === ME || b.kind === 'job' || next.kind === 'job') return t
-    const { seat, toSeat, onward, viaSeat, direct } = this.gapPlan(p, b, next)
+    const { seat, toSeat, onward, viaSeat, direct } = gapPlan(p, b, next, this.routes)
     const spare = next.start - b.end - (viaSeat ? toSeat + onward : direct)
     const spread = Math.max(0, Math.min(5, viaSeat ? spare / 2 : spare))
     const leavingClass = viaSeat && t < next.start - onward - spread
@@ -469,17 +504,8 @@ export class World {
       const r = this.routes.get(leg.from, leg.to, p.stepFree)
       return r ? pointAlong(r.points, leg.end > leg.start ? (t - leg.start) / (leg.end - leg.start) : 1) : door(leg.from)
     }
-    const { viaSeat, seat } = this.gapPlan(p, b, next)
+    const { viaSeat, seat } = gapPlan(p, b, next, this.routes)
     return door(viaSeat ? seat : b.endPlace)
-  }
-
-  /** How someone spends the gap between two commitments: at their usual seat if there is time, otherwise straight on. */
-  private gapPlan(p: Person, b: Busy, next: Busy) {
-    const { stepFree } = p
-    const seat = seatAt(p, b.end)
-    const toSeat = this.routes.minutes(b.endPlace, seat, { stepFree })
-    const onward = this.routes.minutes(seat, next.place, { stepFree })
-    return { seat, toSeat, onward, viaSeat: b.end + toSeat + onward <= next.start, direct: this.routes.minutes(b.endPlace, next.place, { stepFree }) }
   }
 
   /** The leg being walked at time t between two commitments, or null when standing still. */
@@ -488,7 +514,7 @@ export class World {
     const b = p.busy[i]
     const next = p.busy[i + 1]
     if (!b || !next || t < b.end) return null
-    const { seat, toSeat, onward, viaSeat, direct } = this.gapPlan(p, b, next)
+    const { seat, toSeat, onward, viaSeat, direct } = gapPlan(p, b, next, this.routes)
     if (viaSeat) {
       if (t < b.end + toSeat) return { from: b.endPlace, to: seat, start: b.end, end: b.end + toSeat }
       if (t < next.start - onward) return null

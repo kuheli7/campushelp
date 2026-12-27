@@ -19,6 +19,13 @@ const COURSES = [
 export const ME = 0
 export const VOLUNTEER = 1
 
+/** Use the initial only when two people on the same card share a first name. */
+export function displayName({ people }: { people: Person[] }, id: number, others: number[] = []) {
+  const { name } = people[id]
+  const first = name.split(' ')[0]
+  return others.some((other) => other !== id && people[other].name.split(' ')[0] === first) ? name : first
+}
+
 export type PeopleOptions = { count?: number; helperShare?: number; withVolunteer?: boolean }
 
 export function makePeople(seed: number, { count = 220, helperShare = 0.2, withVolunteer = false }: PeopleOptions = {}): Person[] {

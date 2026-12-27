@@ -1,18 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PLACES, placeById, type PlaceId } from '../engine/campus'
-import { clock, parseRequest } from '../engine/parse'
+import { ARRIVAL_BUFFER, COACHING_MINUTES, finishBy } from '../engine/match'
+import { clock, offerWalk, parseRequest } from '../engine/parse'
 import { ME } from '../engine/people'
 import { TOPICS } from '../engine/topics'
-import { DAY_END } from '../engine/world'
+import { DAY_END, type NewRequest } from '../engine/world'
 import { MatchCard } from './MatchCard'
 import { store, useStore } from './store'
 
-const EXAMPLES = [
-  { short: 'Carry my bag to class', text: 'I’m on crutches. Carry my bag from the library to Block C by 11' },
-  { short: 'I’m hurt', text: 'I twisted my ankle. Walk me to the health centre' },
-  { short: 'Explain a topic to me', text: 'I don’t get transitive dependency' },
-  { short: 'Find notes', text: 'Notes on recursion' },
-]
 type Kind = 'help' | 'coaching' | 'notes'
 type Edits = Partial<{ kind: Kind; from: PlaceId; to: PlaceId; by: number; topicId: string; stepFree: boolean; urgent: boolean; womenOnly: boolean }>
 
@@ -57,20 +52,28 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   const [error, setError] = useState('')
   const me = world.people[ME]
   const next = me.busy.find((b) => b.kind === 'class' && b.start > world.now)
+  const here = world.placeOf(ME) ?? world.nextStop(ME) ?? 'library'
+  const currentClass = me.busy.find((b) => b.kind === 'class' && b.start <= world.now && b.end > world.now)
+  const exampleBy = next?.start ?? Math.min((currentClass?.end ?? Math.floor(world.now)) + 30, me.busy.at(-1)!.start)
+  const examples = [
+    { short: 'Carry my bag to class', text: `I’m on crutches. Carry my bag from ${placeById[here].name} to ${placeById[next?.place ?? 'gate'].name} by ${clock(exampleBy)}` },
+    { short: 'I’m hurt', text: 'I twisted my ankle. Walk me to the health centre' },
+    { short: 'Explain a topic to me', text: 'I don’t get transitive dependency' },
+    { short: 'Find notes', text: 'Notes on recursion' },
+  ]
 
   // The sentence fills in the details. Anything the student changes by hand wins.
   const read = parseRequest(text, world.now)
   const kind = edits.kind ?? read.kind
   const to = edits.to ?? read.to ?? next?.place ?? 'blockC'
-  const here = world.placeOf(ME) ?? 'library'
   const from = edits.from ?? read.from ?? (to === here ? (here === 'library' ? 'commons' : 'library') : here)
   const urgent = kind === 'help' && (edits.urgent ?? read.urgent)
   const topicId = edits.topicId ?? read.topic?.id ?? TOPICS[0].id
   const stepFree = me.stepFree || (edits.stepFree ?? read.stepFree)
   const womenOnly = edits.womenOnly ?? read.womenOnly
   const times = Array.from({ length: 36 }, (_, i) => 9 * 60 + i * 15).filter((t) => t > world.now + 8)
-  const wanted = edits.by ?? read.by ?? (kind === 'help' && next?.place === to ? next.start : 17 * 60)
-  const by = edits.by ?? read.by ?? (wanted > world.now + 8 ? wanted : times[times.length - 1])
+  const exact = kind === 'coaching' && read.startAt !== undefined
+  const by = edits.by ?? (exact ? read.startAt : read.by) ?? (kind === 'help' && next?.place === to ? next.start : 17 * 60)
   if (by && !times.includes(by)) { times.push(by); times.sort((a, b) => a - b) }
   const started = text.trim().length > 3
   const showRoute = started && kind === 'help' && from !== to
@@ -82,17 +85,36 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
   const send = (e: FormEvent) => {
     e.preventDefault()
     if (!started) return setError('Write what you need first.')
-    if (kind === 'notes') return onNotes(read.topic?.name ?? '')
+    if (read.carryPerson) return
+    if (kind === 'notes') return onNotes(read.notesQuery ?? read.topic?.name ?? text.trim())
     if (kind === 'help' && from === to) return setError('Pick two different places.')
     if (world.goneHome()) return
     if (urgent) {
       store.ask({ kind, title: text.trim(), from, to, deadline: Math.min(DAY_END - 1, Math.floor(world.now) + 45), stepFree, womenOnly, duration: 0, urgent })
       return onSent()
     }
-    if (read.tooLate && !edits.by) return setError('That time has passed. Pick a new one below.')
-    if (by && by < world.now + 5) return setError('That’s too soon to find someone. Pick a later time.')
-    if (!by) return setError('The campus closes soon. Restart the day to ask again.')
-    store.ask({ kind, title: text.trim(), from, to, deadline: by, stepFree, womenOnly, duration: 30, topicId: kind === 'coaching' ? topicId : undefined })
+    if ((read.tooLate && !edits.by) || by <= world.now) return setError('That time has passed. Pick a new one below.')
+    const duration = kind === 'coaching' ? COACHING_MINUTES : 0
+    const request: NewRequest = {
+      kind, title: text.trim(), from, to, stepFree, womenOnly, duration,
+      topicId: kind === 'coaching' ? topicId : undefined,
+      startAt: exact ? by : undefined, deadline: exact ? by + duration : by,
+    }
+    const earliest = Math.ceil(world.now) + 1
+    if (kind === 'help') {
+      const walk = world.routes.minutes(from, to, { stepFree, assisted: true })
+      if (earliest + walk > finishBy(request)) {
+        return setError(`The walk takes ${walk} ${walk === 1 ? 'minute' : 'minutes'}. Allow ${ARRIVAL_BUFFER} more to get inside. Pick a later time.`)
+      }
+    } else if (!exact && (edits.by || edits.kind ? earliest + duration > by : read.tooSoon)) {
+      return setError(`A ${duration}-minute session can’t finish by ${clock(by)}. Pick ${clock(earliest + duration)} or later.`)
+    }
+    if (!world.fitsMyDay(request)) {
+      const clash = exact && me.busy.find((b) => b.kind === 'class' && b.start < request.deadline && b.end > by)
+      if (clash) return setError(`You have class from ${clock(clash.start)} to ${clock(clash.end)}. Pick another start time.`)
+      return setError(exact ? 'That session won’t fit your timetable. Pick another start time.' : 'You can’t fit this into your timetable by then. Try a later time.')
+    }
+    store.ask(request)
     onSent()
   }
 
@@ -107,12 +129,14 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
       {!started && (
         <div className="examples">
           <p className="muted">Try one</p>
-          {EXAMPLES.map((x) => <button type="button" key={x.short} onClick={() => { setEdits({}); setText(x.text) }}>{x.short}</button>)}
+          {examples.map((x) => <button type="button" key={x.short} onClick={() => { setEdits({}); setText(x.text); setError('') }}>{x.short}</button>)}
         </div>
       )}
       {started && (
         <div className="details">
-          {read.ambiguity && (
+          {read.carryPerson ? (
+            <p className="safety" role="status">Volunteers walk with you and carry your things. They never lift or carry people.</p>
+          ) : read.ambiguity && (
             <p className="muted" role="status">
               {read.ambiguity === 'multiple' ? 'This sounds like more than one kind of help.' : 'We couldn’t tell what kind of help you need.'}
               {' '}Check the choice below before you continue.
@@ -136,7 +160,7 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
           )}
           {kind !== 'notes' && (
             <>
-              {urgent ? <p className="safety"><strong>We’ll find the soonest person.</strong> Volunteers can walk with you, not treat you. If it’s serious, call an ambulance first.</p> : <label className="line"><span>{kind === 'help' ? 'Be there by' : 'Finish by'}</span>
+              {urgent ? <p className="safety"><strong>We’ll find the soonest person.</strong> Volunteers can walk with you, not treat you. If it’s serious, call an ambulance first.</p> : <label className="line"><span>{kind === 'help' ? 'Be there by' : exact ? 'Start at' : 'Finish by'}</span>
                 <select value={by} onChange={(e) => edit({ by: Number(e.target.value) })}>{times.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
               </label>}
               <div className="toggles">
@@ -150,7 +174,9 @@ function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => voi
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
-        <button className="primary grow">{kind === 'notes' && started ? 'Search notes' : 'Find someone'}</button>
+        {read.carryPerson
+          ? <button type="button" className="primary grow" onClick={() => { setText(offerWalk(text)); edit({ kind: 'help' }) }}>Walk with me</button>
+          : <button className="primary grow">{kind === 'notes' && started ? 'Search notes' : 'Find someone'}</button>}
         {onBack && <button type="button" className="plain" onClick={onBack}>Back</button>}
       </div>
     </form>

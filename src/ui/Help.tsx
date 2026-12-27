@@ -1,11 +1,11 @@
 import { placeById } from '../engine/campus'
 import { clock } from '../engine/parse'
-import { VOLUNTEER } from '../engine/people'
+import { displayName, VOLUNTEER } from '../engine/people'
 import type { Request } from '../engine/types'
 import type { World } from '../engine/world'
 import { store, useStore } from './store'
 
-const first = (world: World, id: number) => world.people[id].name.split(' ')[0]
+const first = (world: World, id: number) => displayName(world, id, [VOLUNTEER])
 const mins = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`
 const YEAR = ['first', 'second', 'third', 'final']
 
@@ -73,7 +73,7 @@ function OfferCard() {
         <button className="plain" onClick={() => store.decline()}>Not now</button>
       </div>
       <ul className="facts">
-        <li>{o.detour === 0 ? 'No extra walking for you' : `${mins(o.detour)} of extra walking`}</li>
+        <li>{o.detour < 0 ? `You save ${mins(-o.detour)} of walking` : o.detour === 0 ? 'No extra walking for you' : `${mins(o.detour)} of extra walking`}</li>
         <li>{o.nextStart < 24 * 60 && o.nextLabel.startsWith('class') ? `You’ll still make your ${clock(o.nextStart)} ${o.nextLabel}` : 'You have nothing after this'}</li>
         {r.kind === 'help' && r.stepFree && <li>The route has no stairs</li>}
       </ul>
@@ -135,11 +135,12 @@ function thanksFor(r: Request) {
 function Record({ helped, world }: { helped: Request[]; world: World }) {
   if (!helped.length) return null
   const minutes = helped.reduce((n, r) => n + r.match!.end - r.match!.start, 0)
+  const ids = helped.map((r) => r.requesterId)
   return (
     <section className="card record">
       <h2>Your record today</h2>
       <p>You helped {helped.length} {helped.length === 1 ? 'person' : 'people'} for {minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : mins(minutes)}.</p>
-      <ul className="wall">{helped.map((r) => <li key={r.id}><q>{thanksFor(r)}</q> <span>{first(world, r.requesterId)}, {clock(r.match!.end)}</span></li>)}</ul>
+      <ul className="wall">{helped.map((r) => <li key={r.id}><q>{thanksFor(r)}</q> <span>{displayName(world, r.requesterId, ids)}, {clock(r.match!.end)}</span></li>)}</ul>
     </section>
   )
 }

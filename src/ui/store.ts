@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ClosureId, PlaceId } from '../engine/campus'
 import { clock } from '../engine/parse'
+import { displayName } from '../engine/people'
 import type { Request } from '../engine/types'
 import { DAY_END, World, type NewRequest } from '../engine/world'
 
@@ -108,9 +109,9 @@ class Store {
     this.helpNotice = ''
     if (this.world.stageInjury()) {
       const r = this.world.requests.at(-1)!
-      const name = this.world.people[r.requesterId].name.split(' ')[0]
+      const name = displayName(this.world, r.requesterId, r.match ? [r.match.helperId] : [])
       this.helpNotice = r.match
-        ? `${name} is hurt. ${this.world.people[r.match.helperId].name.split(' ')[0]} can get there first, at ${clock(r.match.start)}.`
+        ? `${name} is hurt. ${displayName(this.world, r.match.helperId, [r.requesterId])} can get there first, at ${clock(r.match.start)}.`
         : STILL_LOOKING
     }
     this.watchJob()
@@ -169,11 +170,14 @@ class Store {
   }
   cancelHelper(id: number) {
     const r = this.world.requests.find((x) => x.id === id)
-    const before = r?.match && this.world.people[r.match.helperId].name.split(' ')[0]
-    if (!r || !this.world.cancelHelper(id)) return
-    const now = r.match as Request['match']
+    const before = r?.match?.helperId
+    if (!r || before === undefined || !this.world.cancelHelper(id)) return
+    const now = r.match
     this.focusId = id
-    this.takeover = now ? { id, helperId: now.helperId, text: `${before} can’t come. ${this.world.people[now.helperId].name.split(' ')[0]} is taking over.` } : null
+    this.takeover = now ? {
+      id, helperId: now.helperId,
+      text: `${displayName(this.world, before, [now.helperId])} can’t come. ${displayName(this.world, now.helperId, r.excluded)} is taking over.`,
+    } : null
     this.showSearch(r)
     this.emit()
   }

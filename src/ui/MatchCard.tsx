@@ -1,21 +1,32 @@
 import { useState } from 'react'
 import { placeById } from '../engine/campus'
+import { finishBy } from '../engine/match'
 import { clock } from '../engine/parse'
+import { displayName } from '../engine/people'
 import { topicById } from '../engine/topics'
 import type { Request } from '../engine/types'
 import type { World } from '../engine/world'
 import { useStore } from './store'
 
 /** Plain reasons for this match, most convincing first. Every line comes from the engine's own numbers. */
-function reasons(r: Request, world: World): string[] {
+function reasons(r: Request, world: World, name: string): string[] {
   const m = r.match!
   const p = world.people[m.helperId]
   const out: string[] = []
   if (r.topicId) out.push(`Passed ${topicById[r.topicId].course} and offers to explain ${topicById[r.topicId].name.toLowerCase()}`)
   if (r.kind === 'help' && m.next === m.to) out.push(`Going to ${placeById[m.to].name} anyway`)
-  out.push(m.detour === 0 ? 'No extra walking for them' : `${r.urgent ? '' : 'Only '}${m.detour} extra ${m.detour === 1 ? 'minute' : 'minutes'} of walking. ${m.detour > p.maxDetour ? 'Volunteers go further when someone is hurt.' : `They accept up to ${p.maxDetour}.`}`)
+  if (m.detour < 0) out.push(`They save ${mins(-m.detour)} of walking`)
+  else out.push(m.detour === 0 ? 'No extra walking for them' : `${r.urgent ? '' : 'Only '}${m.detour} extra ${m.detour === 1 ? 'minute' : 'minutes'} of walking. ${m.detour > p.maxDetour ? 'Volunteers go further when someone is hurt.' : `They accept up to ${p.maxDetour}.`}`)
   if (r.urgent) out.unshift('The soonest person who can reach you')
   const inClass = m.prevEnd > world.now && m.prevLabel.startsWith('class')
+  if (!r.urgent && r.kind === 'help' && r.status === 'matched' && world.placeOf(r.requesterId) === m.place) {
+    const where = m.place === 'library' ? 'in the library' : `at ${placeById[m.place].name}`
+    const wait = `You can stay ${where} until ${clock(m.start)}.`
+    if (inClass) out.push(`${wait} ${name} walks over after class.`)
+    else if (m.prevLabel === 'arrives' && m.origin === 'gate' && m.prevEnd >= world.now) {
+      out.push(`${wait} ${name} walks from the gate at ${clock(m.prevEnd)}.`)
+    }
+  }
   const door = placeById[m.place].door
   const at = world.positionOf(p.id, world.now)
   const there = at?.x === door.x && at.z === door.z
@@ -34,6 +45,12 @@ export function MatchCard({ r }: { r: Request }) {
   const { world, takeover, search } = s
   const [thanks, setThanks] = useState('')
   const m = r.match
+  const others = [...r.excluded, ...(r.cancelled ?? []).map((b) => b.helperId)]
+  const cancellations = r.cancelled?.map((b, i) => {
+    const what = b.kind === 'coaching' ? 'coaching session' : /bag/i.test(b.title) ? 'bag walk' : 'walk'
+    const who = displayName(world, b.helperId, m ? [...others, m.helperId] : others)
+    return <p className="notice" role="status" key={i}>Your {what} with {who} is cancelled so help can reach you sooner.</p>
+  })
 
   if (s.searching() && search?.id === r.id) {
     const second = s.narrowed()
@@ -52,20 +69,22 @@ export function MatchCard({ r }: { r: Request }) {
       <article className="match">
         <p className="ask-line">{r.title}</p>
         <h1 role="status">{over ? 'Nobody could make it in time' : 'Still looking'}</h1>
-        <p>{over ? `You asked for ${clock(r.deadline)}. Try again with a later time.` : 'Nobody is free for this yet. We check again every minute. A later time gives you a better chance.'}</p>
+        {cancellations}
+        <p>{over ? `You asked for ${clock(r.startAt ?? r.deadline)}. Try again with a later time.` : 'Nobody is free for this yet. We check again every minute. A later time gives you a better chance.'}</p>
         {!over && <button className="plain" onClick={() => s.withdraw(r.id)}>Cancel request</button>}
       </article>
     )
   }
 
   const helper = world.people[m.helperId]
-  const name = helper.name.split(' ')[0]
+  const name = displayName(world, helper.id, others)
   const walk = r.kind === 'help'
   const wait = Math.ceil(m.start - world.now)
   const left = Math.max(1, Math.ceil(m.end - world.now))
   const done = r.status === 'done'
   const active = r.status === 'active'
-  const why = reasons(r, world)
+  const why = reasons(r, world, name)
+  const beforeClass = world.people[r.requesterId].busy.some((b) => b.kind === 'class' && b.start === r.deadline && b.place === m.to)
   const thanked = s.thanks.some((t) => t.requestId === r.id)
   const headline = done ? (walk ? `You reached ${placeById[m.to].name}` : `${name} finished explaining`) : active ? (walk ? `Walking with ${name}` : `${name} is explaining it`) : `${name} is coming`
   const line = done ? `${name} helped you at ${clock(m.end)}.` : active ? `${mins(left)} left.` : wait > 0 ? `You meet in ${mins(wait)}.` : 'You meet now.'
@@ -81,11 +100,13 @@ export function MatchCard({ r }: { r: Request }) {
         </div>
       </div>
       {takeover?.id === r.id && takeover.helperId === m.helperId && !done && <p className="notice" role="status">{takeover.text}</p>}
+      {cancellations}
       <div className="leg">
         <ol className="stops">
           <li className={active || done ? 'is-past' : ''}><span>{placeById[m.place].name}</span><time>{clock(m.start)}</time></li>
           <li className={done ? 'is-past' : ''}><span>{walk ? placeById[m.to].name : 'Finish'}</span><time>{clock(m.end)}</time></li>
         </ol>
+        {walk && !r.urgent && !done && <p className="muted">Arrive by {clock(finishBy(r))}, three minutes before {beforeClass ? 'class' : 'your deadline'}.</p>}
         {active && <div className="progress"><i style={{ transform: `scaleX(${Math.min(1, (world.now - m.start) / (m.end - m.start))})` }} /></div>}
       </div>
       {!done && (
