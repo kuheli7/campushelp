@@ -16,8 +16,8 @@ const stops = Object.keys(STOPS) as Stop[]
 
 /** The phone page: the campus fills the screen, with a sheet to drag up and tabs within reach of the thumb. */
 export function MobileApp() {
-  const { tab, setTab, content } = useTabs()
-  const { focusId, place, world, day } = useStore()
+  const { tab, setTab, content, clockHint, simulationNote } = useTabs()
+  const { focusId, place, world, day, hasPlayed } = useStore()
   const focus = store.focused()
   const status = `${focus?.id}-${focus?.status}`
   const body = useRef<HTMLDivElement>(null)
@@ -65,7 +65,7 @@ export function MobileApp() {
       labels.disconnect()
       bounds.disconnect()
     }
-  }, [stop])
+  }, [stop, hasPlayed])
 
   // When something happens (a match, the meeting, the arrival), bring the headline back into view.
   useEffect(() => { body.current?.scrollTo({ top: 0, behavior: 'smooth' }) }, [status, focusId, place])
@@ -111,7 +111,7 @@ export function MobileApp() {
       <aside className="stage-note">
         <strong className="brand">CampusHelp</strong>
         <h1>A step-free walk to class</h1>
-        <p>Ask for someone to walk with you and carry your bag. In Help, see how the trip fits Dev’s timetable.</p>
+        <p>A student whose timetable fits walks with you and carries your bag, and still makes their own class.</p>
         <p>Drag the sheet to see the route. Open Campus to close a path or How it works to match five students.</p>
         <a className="plain" href={`${import.meta.env.BASE_URL}live.html`}>Try it with friends on real phones</a>
         <a className="plain" href={import.meta.env.BASE_URL}>Open the web version</a>
@@ -121,6 +121,7 @@ export function MobileApp() {
         <div className="phone-top" ref={controls}>
           <div className="bar"><TimeControls /></div>
           <div className="bar"><ViewControls /></div>
+          {clockHint}
         </div>
         <main className={`sheet ${drag === null ? '' : 'is-dragging'}`} data-stop={stop} style={{ height: `${(drag ?? STOPS[stop]) * 100}%` }}>
           <div className="sheet-grip">
@@ -145,7 +146,7 @@ export function MobileApp() {
             }
           }}>
             {content}
-            <p className="muted sheet-foot">A simulated campus. Everyone here is made up.</p>
+            <p className="muted sheet-foot">{simulationNote}</p>
           </div>
         </main>
         <nav className="tabbar" aria-label="Sections">

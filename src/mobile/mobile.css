@@ -12,8 +12,11 @@ body { overflow: hidden; overscroll-behavior: none; }
 .phone .map-label.is-obscured { visibility: hidden; }
 .phone .map-note { top: var(--top); bottom: 64%; padding: 1rem; }
 
-.phone-top { position: absolute; z-index: 3; inset: calc(.7rem + env(safe-area-inset-top)) .7rem auto; display: flex; justify-content: space-between; pointer-events: none; }
+.phone-top { position: absolute; z-index: 3; inset: calc(.7rem + env(safe-area-inset-top)) .7rem auto; display: flex; flex-wrap: wrap; row-gap: .3rem; justify-content: space-between; pointer-events: none; }
 .phone-top .bar { pointer-events: auto; }
+.phone-top .clock-hint { background: var(--paper); padding: .2rem .65rem; border-radius: 9px; box-shadow: var(--shadow); }
+.phone:has(.clock-hint) { --top: calc(6.2rem + env(safe-area-inset-top)); }
+.phone .trial-link { min-height: 44px; display: flex; align-items: center; }
 .phone .time { min-width: 5.9rem; padding-inline: .7rem .5rem; }
 .phone .time output { font-size: 1.05rem; }
 
@@ -34,6 +37,8 @@ body { overflow: hidden; overscroll-behavior: none; }
 .phone .toggles span { padding-inline: .7rem; }
 .phone form.stack { gap: .75rem; }
 .phone form.stack:has(.examples) { gap: .5rem; }
+.phone .examples { display: grid; grid-template-columns: 1fr 1fr; }
+.phone .examples button { padding: .35rem .5rem; line-height: 1.2; text-wrap: balance; }
 .phone form.stack h1 + p { font-size: .94rem; line-height: 1.35; text-wrap: pretty; }
 .phone .details { gap: .5rem; }
 .phone .safety { padding: .5rem .75rem; line-height: 1.3; }
@@ -43,6 +48,7 @@ body { overflow: hidden; overscroll-behavior: none; }
 .phone .ask-line { white-space: normal; overflow: visible; line-height: 1.3; font-size: .95rem; }
 /* On short screens give the handoff and its actions priority. Expand to see the original request. */
 @media (max-height: 800px) {
+  .phone form.stack:has(.examples) { gap: .25rem; }
   .sheet[data-stop=middle] .match:has(> .notice) .ask-line { display: none; }
 }
 .phone .who .muted { line-height: 1.3; }

@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import readme from '../../README.md?raw'
 import devpost from '../../docs/devpost.md?raw'
+import script from '../../docs/demo-script.md?raw'
+import check from '../../scripts/mobile-check.cjs?raw'
 import { runDay, STRATEGIES } from './bench'
 import { PLACES } from './campus'
 import { ME } from './people'
@@ -17,9 +19,31 @@ it.each([['README', readme], ['Devpost', devpost]])('%s describes step-free walk
   expect(page.split(/\r?\n\r?\n/)[1]).toMatch(/step-free.*class/i)
   expect(page).toMatch(/one open request per (student|person)/i)
   expect(page).toMatch(/waiting for a volunteer’s reply/i)
-  expect(page).toMatch(/ordinary bookings/i)
   expect(page).toMatch(/10 in 100/)
   expect(page).toMatch(/within one percentage point/i)
+})
+
+it.each([['README', readme], ['Devpost', devpost]])('%s limits its claims to the simulation and describes the real room', (_, page) => {
+  expect(page).toContain('A student whose timetable fits walks with you and carries your bag, and still makes their own class.')
+  expect(page).toMatch(/three minutes for each reply.*part of the gap/i)
+  expect(page).toMatch(/setting also scales how many students offer coaching/i)
+  expect(page).toMatch(/room database.*first names.*places and times.*feedback.*locks after two hours.*organiser deletes/i)
+  expect(page).toMatch(/log.*names removed/i)
+  expect(page).toMatch(/own simple matcher.*organiser.*walking minutes/i)
+  expect(page).not.toMatch(/dispatch|anonymous log|only first names|automatically/i)
+})
+
+it('rehearses a paused opening, an ordinary offer and step-free totals', () => {
+  expect(script).not.toMatch(/reduced motion|dispatch/i)
+  expect(script).toMatch(/paused.*10:15 am/i)
+  expect(script).toMatch(/10:33.*Priya/)
+  expect(script).toMatch(/222.*242.*248.*249/)
+})
+
+it('checks the paused demo on both phone widths and laptop', () => {
+  expect(check).toContain('4305')
+  expect(check).not.toMatch(/Divya is hurt|going your way/)
+  for (const detail of ['390', '360', '1440', '900', 'Try it with real friends', 'Paused. Press play to run the day.', '249']) expect(check).toContain(detail)
 })
 
 it('names all four methods and Meera’s fixed route setting on Devpost', () => {
@@ -94,17 +118,6 @@ it('tracks simulated extra walking within one minute across seeded requests', ()
   expect(checked).toBeGreaterThan(80)
   expect(errors.slice(0, 5)).toEqual([])
 }, 30_000)
-
-it('only stages one sports injury per day', () => {
-  for (let day = 0; day < 2; day++) {
-    const w = new World(opening)
-    w.setHelping(true)
-    expect(w.stageInjury()).toBe(true)
-    w.setHelping(false)
-    w.setHelping(true)
-    expect(w.stageInjury()).toBe(false)
-  }
-})
 
 it.each([649, 652])('gets the same injury pickup with or without a bag walk at minute %i', (at) => {
   const w = new World(opening)

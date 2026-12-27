@@ -1,28 +1,30 @@
 # CampusHelp
 
-A student on crutches needs a step-free walk to class and someone to carry their bag. CampusHelp finds a student going the same way who can still get to their own class on time.
+Imagine you’re Meera, on crutches and looking for a step-free walk to class. A student whose timetable fits walks with you and carries your bag, and still makes their own class.
 
 [Live demo](https://kuheli7.github.io/campushelp/) · Cosmo Hacks 2026 · College/University division
 
 ## How Meera gets to class
 
-Meera is at the Library. Class starts at 11 am in Block C. On this simulated campus, she can ask for a walk in her own words. She checks the route and time before sending. Her route is always step-free.
+The simulated day starts paused at 10:15 am. Meera is at the Library. Class starts at 11 am in Block C. She can ask for a walk in her own words and check the route and time before sending. Her route is always step-free.
 
 **Finding a match.** We check both timetables, including the helper’s walk after dropping off the bag. Meera needs three minutes to get inside before class. Four volunteers fit the opening request.
 
 **Why Fatima?** She’s going to Block C for her own 11 am class. Meeting Meera at 10:43 adds three minutes of walking. They reach the building at 10:50.
 
-**When plans change.** If Fatima cancels, Yash takes over without Meera asking again. Close the ramp in **Campus** and the walk takes nine minutes instead of seven. Arjun can start earlier and arrive at 10:47. If nobody fits, Meera sees **Still looking**.
+**When plans change.** If Fatima cancels, Yash takes over for 10:45–10:52 without Meera asking again. Close the ramp in **Campus** and the walk takes nine minutes instead of seven. Arjun can start at 10:38 and arrive at 10:47. If nobody fits, Meera sees **Still looking**.
 
-**Dev’s side.** Dev can accept or decline ordinary walks. He sees what the trip costs him in time. Walking Priya from the Library to the Science Labs adds eight minutes. He can still make his noon class in Block B.
+**Dev’s side.** At 10:33 am Dev gets an offer to walk Priya from the Library to the Science Labs, 10:35–10:39. It adds eight minutes of walking to his day. He can still make his noon class in Block B. He can accept or decline every offer.
 
-**The campus.** Follow the pair on the map or tap a building to check the walk without stairs. Closing a path changes upcoming routes. Students already walking finish on their original path.
+**The campus.** Follow the pair on the map or tap a building to check the step-free time at Meera’s pace. Closing a path can change upcoming routes. Students already walking finish on their original path.
 
 ## How it works
 
-A five-student puzzle shows where matching a group helps. Give Manav to Arjun and the shortest available choices can leave Kavya stranded. Give Divya to Arjun and Manav can walk with Kavya. We picked busy moments like this for the puzzle.
+How many ordinary step-free walks to class did each method fill? At 10 walk volunteers in 100, the simulation generated 346 of those walks in 30 days. Asking the nearest person filled 222, closest available filled 242, greedy filled 248 and CampusHelp filled 249.
 
-We also replayed 30 simulated days with the same students and requests for each method. Each column shows the share of 1,800 requests filled. The setting applies to walks. The totals include injuries and coaching too.
+“Ask the nearest person” waits three minutes for each reply. That wait explains part of the gap. The other methods check timetables up front. The walk volunteer setting also scales how many students offer coaching.
+
+The table covers all 1,800 requests in the same replay, including priority walks and coaching. Each method gets the same students, timetables and requests.
 
 | Walk volunteers | Ask the nearest person | Closest available | Greedy with the same costs | CampusHelp |
 | --- | ---: | ---: | ---: | ---: |
@@ -30,25 +32,29 @@ We also replayed 30 simulated days with the same students and requests for each 
 | 10 in 100 | 67.9% | 75.1% | 74.7% | 75.2% |
 | 20 in 100 | 79.8% | 89.1% | 88.5% | 88.4% |
 
-At 10 in 100, checking timetables filled about 75 in 100 requests, compared with 68 for asking the nearest person. That baseline waits three minutes for each reply. The three timetable methods finished within one percentage point of each other at every level. Matching everyone together made little difference on ordinary days. These results say nothing about how many real students would ask a stranger for help.
+The three methods that check timetables up front finished within one percentage point of each other overall at every level. At 10 in 100, CampusHelp filled just one more ordinary step-free walk than greedy. These results can’t tell us how many real students would ask a stranger for help.
 
-**Also** · Meera can ask a student who passed the course to explain a topic for 30 minutes in the Library, Learning Commons or Cafeteria.
+The five-student puzzle shows a deliberately busy moment when matching a group helps. Give Manav to Arjun and the shortest available choices can leave Kavya stranded. Give Divya to Arjun and Manav can walk with Kavya.
+
+**Also** · A student who passed the course can explain a topic in a 30-minute session on campus.
 
 ## Try it with friends
 
-The simulated campus shows the idea. A separate page, Try it with friends, runs it with real people on their own phones. An organiser makes a room with real places and the walking minutes between them, including step-free minutes. Classmates join with a four-letter code and a first name. A request goes to the helper whose next class still fits, with the extra walking shown, and both phones share the same walk card. The organiser can download an anonymous log. Only first names are stored, and a room locks after two hours.
+[Try it with real friends](https://kuheli7.github.io/campushelp/live.html) connects real phones once a room database is set up. The room stores first names, the places and times entered and any feedback. It locks after two hours. The organiser deletes it after the trial. Before deletion, the organiser can download a log with participant names removed. Free-text comments can still identify people.
+
+Classmates join with a four-letter code. The trial uses its own simple matcher with organiser-entered walking minutes, including step-free times. It checks the helper’s next class without using the simulated campus’s route engine.
 
 ## Safety
 
 Helpers carry bags and walk with students. They never lift people, enter private rooms or treat injuries. Students can request women only.
 
-For a serious injury, the app says to call an ambulance first. The fastest available volunteer goes automatically, including Dev if he opted in and can arrive first. An injured student can leave class. The app cancels their ordinary bookings if that gets help there sooner.
+The app shows “If it's serious, call an ambulance or campus security first.” The student can then request a priority step-free walk to the Health Centre.
 
 ## How we built it
 
 We used React 19, TypeScript, Vite and Three.js. A Blender script created the trees and student models. The app runs in the browser. Seed 2031 recreates the opening day.
 
-Dijkstra’s algorithm finds routes with or without stairs. Each matching round considers one open request per student. Requests waiting for a volunteer’s reply sit out. The Hungarian algorithm weighs unfilled requests, extra walking and waiting across the group. Injuries take priority.
+Dijkstra’s algorithm finds routes with or without stairs. Each matching round considers one open request per student. Requests waiting for a volunteer’s reply sit out. The Hungarian algorithm weighs unfilled requests, extra walking and waiting across the group.
 
 ## Tests
 

@@ -50,8 +50,8 @@ export function willing(p: Person, r: Request): boolean {
   if (p.id === r.requesterId || r.excluded.includes(p.id) || (r.womenOnly && p.gender !== 'woman')) return false
   return r.kind === 'help' ? p.helps : p.teaches.includes(r.topicId!)
 }
-/** Ordinary requests need the player's reply. Injuries go immediately to the fastest available helper. */
-export const canOffer = (p: Person, r: Request) => (!p.you || !!(p.onCall && r.urgent)) && willing(p, r)
+/** The player can only be booked by accepting an offer. */
+export const canOffer = (p: Person, r: Request) => !p.you && willing(p, r)
 
 const URGENT_EXTRA = 10 // when someone is hurt, volunteers go this many minutes further
 export const reach = (p: Person, r: Request) => p.maxDetour + (r.urgent ? URGENT_EXTRA : 0)
@@ -59,7 +59,7 @@ export const reach = (p: Person, r: Request) => p.maxDetour + (r.urgent ? URGENT
 export type Option = Omit<Match, 'considered' | 'feasible'> & { cost: number }
 
 type AskerSlot = Slot & { detour: number }
-type Schedule = Pick<Request, 'kind' | 'from' | 'to' | 'deadline' | 'stepFree' | 'duration' | 'urgent' | 'startAt'>
+type Schedule = Pick<Request, 'kind' | 'from' | 'to' | 'deadline' | 'stepFree' | 'duration' | 'urgent' | 'startAt' | 'meetAfter'>
 
 export const ARRIVAL_BUFFER = 3
 export const COACHING_MINUTES = 30
@@ -78,7 +78,7 @@ export function askerSlots(requester: Person, r: Schedule, now: number, routes: 
     const length = assisted ? routes.minutes(from, to, { stepFree: r.stepFree, assisted }) : r.duration
     if (!Number.isFinite(length)) continue
     const last = Math.min(finishBy(r) - length, r.startAt ?? Infinity)
-    for (let start = Math.max(now + 1, r.startAt ?? 0); start <= last; start++) {
+    for (let start = Math.max(now + 1, r.startAt ?? 0, r.meetAfter ?? 0); start <= last; start++) {
       const slot = { from, to, start, end: start + length }
       const asker = fits(requester, slot, now, routes, { stepFree: r.stepFree, assisted })
       if (asker) out.push({ ...slot, detour: assisted ? 0 : asker.detour })

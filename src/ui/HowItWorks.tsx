@@ -73,18 +73,26 @@ export function HowItWorks() {
   return (
     <div className="stack">
       <h1>How matching works</h1>
-      <p>In 30 simulated days, checking timetables filled about 5 to 9 more requests per 100 than asking the nearest person. On ordinary days, matching everyone together added little over simpler timetable checks. Try the puzzle to see when it matters on a busy campus.</p>
-      <Challenge />
-      <h2>Now try it on whole days</h2>
-      <p>We replay {DAYS} simulated days with {REQUESTS} requests each. All four methods get the same students, timetables and requests.</p>
+      <h2>Ordinary step-free walks to class</h2>
+      <p>At 10 volunteers in 100, all three methods that checked timetables up front filled more ordinary step-free walks than asking the nearest person. CampusHelp filled one more than greedy over {DAYS} simulated days.</p>
+      <p>“Ask the nearest person” waits three minutes for each reply. That wait explains part of the gap alongside the timetable checks.</p>
       <label>Students who would walk with someone
         <select value={share} disabled={running} onChange={(e) => run(Number(e.target.value))}>
           <option value={0.05}>5 in 100</option><option value={0.1}>10 in 100</option><option value={0.2}>20 in 100</option>
         </select>
       </label>
+      <p className="muted">This setting also scales how many students offer coaching. All four methods get the same students, timetables and {REQUESTS} requests each day.</p>
       <button className="primary" disabled={running} onClick={() => run(share)}>{running ? 'Running…' : result || failed ? 'Run again' : 'Run the comparison'}</button>
       {failed && <p className="error" role="alert">The comparison stopped. Please try again.</p>}
       {(running || result) && <p role="status">{result?.day ?? 0} of {DAYS} simulated days completed.</p>}
+      {result && <section className="walk-results">
+        <h2>Ordinary step-free walks filled</h2>
+        <dl>{STRATEGIES.map(s => {
+          const score = result.scores[s]
+          return <div key={s}><dt>{NAMES[s]}</dt><dd>{score.walksFilled} / {score.walksTotal}</dd></div>
+        })}</dl>
+      </section>}
+      {result && <h2>All requests, including priority walks and coaching</h2>}
       {result && !running && <p>{comparison(result.scores)}</p>}
       {result && METRICS.map((m) => {
         const values = STRATEGIES.map((s) => m.value(result.scores[s]))
@@ -107,11 +115,11 @@ export function HowItWorks() {
           </section>
         )
       })}
+      <Challenge />
       <section className="card">
         <h2>What this does and doesn’t show</h2>
         <p>Every student, timetable and request here is made up. The results compare matching methods. They don’t show that real students would use this.</p>
-        <p>The setting controls how many students volunteer for walks. The replay also includes injuries and coaching. Students can offer coaching separately.</p>
-        <p>“Ask the nearest person” waits three minutes for each reply. “Closest available” checks timetables and picks the nearest available helper for each request.</p>
+        <p>“Closest available” checks timetables and picks the nearest available helper for each request.</p>
         <p>Greedy and CampusHelp use the same checks and costs for walking and waiting. Greedy picks the lowest-cost helper for each request in turn. CampusHelp matches one open request per student together in each round.</p>
         <p>When many requests compete for a few volunteers, assigning everyone at once can save the only suitable helper for someone who has no other options. The five-student puzzles were picked to show those busy moments.</p>
       </section>

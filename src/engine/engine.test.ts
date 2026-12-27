@@ -314,8 +314,11 @@ describe('being the helper', () => {
   })
   it('does not send an injured player back to the game', () => {
     const w = start()
-    w.stageInjury()
-    const r = w.requests.at(-1)!
+    const player = w.people.find(p => !p.you && w.placeOf(p.id) === 'football' && p.busy.every(b => b.end <= w.now || b.start > w.now + 40))!
+    const r = w.post({ ...bag, urgent: true, from: 'football', to: 'health' }, player.id)
+    w.advance(1)
+    if (w.offer) w.accept()
+    expect(r.status).toBe('matched')
     w.advance(r.match!.end - w.now + 10)
     expect(['football', 'badminton']).not.toContain(w.placeOf(r.requesterId))
   })

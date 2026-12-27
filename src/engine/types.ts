@@ -16,7 +16,6 @@ export type Person = {
   passedCourses: { name: string; year: number }[]
   stepFree: boolean // needs step-free routes even when walking alone
   you?: boolean // played by the person using the app
-  onCall?: boolean // opted into immediate injury dispatch and available this round
   maxDetour: number // extra walking minutes this person accepts
   busy: Busy[] // sorted; the first is 'arrive' and the last is 'leave'
   seats: { from: number; place: PlaceId }[] // where they sit in each gap
@@ -38,6 +37,7 @@ export type Request = {
   from: PlaceId; to: PlaceId; topicId?: string
   postedAt: number; deadline: number // requested time, before any arrival buffer
   startAt?: number // exact coaching start, if specified
+  meetAfter?: number // earliest acceptable walk meeting, inclusive
   duration: number // coaching minutes; unused for help
   stepFree: boolean; womenOnly: boolean
   urgent?: boolean // someone is hurt: go first, come soonest, and volunteers accept a longer detour

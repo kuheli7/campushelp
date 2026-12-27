@@ -5,7 +5,7 @@ import { useTabs } from '../ui/Tabs'
 
 /** The laptop page gives the puzzle and comparison charts a wider panel. */
 export function WebApp() {
-  const { tab, setTab, content } = useTabs()
+  const { tab, setTab, content, clockHint, simulationNote } = useTabs()
   const waiting = useStore().world.offer && tab !== 'Help'
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -25,11 +25,11 @@ export function WebApp() {
         </nav>
         <a href={`${import.meta.env.BASE_URL}live.html`}>Try it with friends</a>
         <a href={`${import.meta.env.BASE_URL}mobile.html`}>Phone version</a>
-        <div className="bar"><TimeControls /><ViewControls /></div>
+        <div className="bar">{clockHint}<TimeControls /><ViewControls /></div>
       </header>
       <main ref={panel} className={tab === 'How it works' ? 'panel is-wide' : 'panel'}>
         {content}
-        <footer>A simulated campus. Everyone here is made up.</footer>
+        <footer>{simulationNote}</footer>
       </main>
     </div>
   )
