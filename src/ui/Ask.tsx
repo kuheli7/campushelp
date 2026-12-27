@@ -1,0 +1,149 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { PLACES, placeById, type PlaceId } from '../engine/campus'
+import { clock, parseRequest } from '../engine/parse'
+import { ME } from '../engine/people'
+import { TOPICS } from '../engine/topics'
+import { DAY_END } from '../engine/world'
+import { MatchCard } from './MatchCard'
+import { store, useStore } from './store'
+
+const EXAMPLES = [
+  { short: 'Carry my bag to class', text: 'I’m on crutches. Carry my bag from the library to Block C by 11' },
+  { short: 'I’m hurt', text: 'I twisted my ankle. Walk me to the health centre' },
+  { short: 'Explain a topic to me', text: 'I don’t get transitive dependency' },
+  { short: 'Find notes', text: 'Notes on recursion' },
+]
+type Kind = 'help' | 'coaching' | 'notes'
+type Edits = Partial<{ kind: Kind; from: PlaceId; to: PlaceId; by: number; topicId: string; stepFree: boolean; urgent: boolean; womenOnly: boolean }>
+
+export function Ask({ onNotes }: { onNotes: (query: string) => void }) {
+  const s = useStore()
+  const { world, focusId } = s
+  const mine = world.requests.filter((r) => r.mine).reverse()
+  const [composing, setComposing] = useState(false)
+  const current = mine.find((r) => r.id === focusId) ?? mine[0]
+  if (current && !composing) {
+    const others = mine.filter((r) => r !== current)
+    return (
+      <div className="stack">
+        <MatchCard key={current.id} r={current} />
+        {!s.searching() && <button className={current.status === 'done' || current.status === 'unfilled' ? 'primary wide' : 'plain wide'} onClick={() => setComposing(true)}>Ask for something else</button>}
+        {others.length > 0 && (
+          <section>
+            <h2>Your other requests</h2>
+            <ul className="live">{others.map((r) => (
+              <li key={r.id}><button onClick={() => store.set('focusId', r.id)}><strong>{r.title}</strong><span>{r.match ? `${world.people[r.match.helperId].name}, ${clock(r.match.start)}` : r.status === 'unfilled' ? 'Nobody could make it' : 'Still looking'}</span></button></li>
+            ))}</ul>
+          </section>
+        )}
+      </div>
+    )
+  }
+  return <Composer onNotes={onNotes} onSent={() => setComposing(false)} onBack={current ? () => setComposing(false) : undefined} />
+}
+
+function Composer({ onNotes, onSent, onBack }: { onNotes: (query: string) => void; onSent: () => void; onBack?: () => void }) {
+  const { world } = useStore()
+  const [text, setText] = useState('')
+  const [edits, setEdits] = useState<Edits>({})
+  const [error, setError] = useState('')
+  const me = world.people[ME]
+  const next = me.busy.find((b) => b.kind === 'class' && b.start > world.now)
+  const over = world.now > DAY_END - 45
+
+  // The sentence fills in the details. Anything the student changes by hand wins.
+  const read = parseRequest(text, world.now)
+  const kind = edits.kind ?? read.kind
+  const to = edits.to ?? read.to ?? next?.place ?? 'blockC'
+  const here = world.placeOf(ME) ?? 'library'
+  const from = edits.from ?? read.from ?? (to === here ? (here === 'library' ? 'commons' : 'library') : here)
+  const urgent = kind === 'help' && (edits.urgent ?? read.urgent)
+  const topicId = edits.topicId ?? read.topic?.id ?? TOPICS[0].id
+  const stepFree = edits.stepFree ?? read.stepFree
+  const womenOnly = edits.womenOnly ?? false
+  const times = Array.from({ length: 36 }, (_, i) => 9 * 60 + i * 15).filter((t) => t > world.now + 8)
+  const wanted = edits.by ?? read.by ?? (kind === 'help' && next?.place === to ? next.start : 17 * 60)
+  const by = edits.by ?? read.by ?? (wanted > world.now + 8 ? wanted : times[times.length - 1])
+  if (by && !times.includes(by)) { times.push(by); times.sort((a, b) => a - b) }
+  const started = text.trim().length > 3
+  const showRoute = started && kind === 'help' && from !== to
+
+  useEffect(() => { store.setPreview(showRoute ? { from, to, stepFree } : null) }, [showRoute, from, to, stepFree])
+  useEffect(() => () => store.setPreview(null), [])
+  const edit = (e: Edits) => { setEdits((old) => ({ ...old, ...e })); setError('') }
+
+  const send = (e: FormEvent) => {
+    e.preventDefault()
+    if (!started) return setError('Write what you need first.')
+    if (kind === 'notes') return onNotes(read.topic?.name ?? '')
+    if (kind === 'help' && from === to) return setError('Pick two different places.')
+    if (over && world.now > DAY_END - 12) return setError('The campus is closed. If you’re hurt, call for help now.')
+    if (urgent) {
+      store.ask({ kind, title: text.trim(), from, to, deadline: Math.min(DAY_END - 1, Math.floor(world.now) + 45), stepFree, womenOnly, duration: 0, urgent })
+      return onSent()
+    }
+    if (read.tooLate && !edits.by) return setError('That time has passed. Pick a new one below.')
+    if (by && by < world.now + 5) return setError('That’s too soon to find someone. Pick a later time.')
+    if (!by) return setError('The campus closes soon. Restart the day to ask again.')
+    store.ask({ kind, title: text.trim(), from, to, deadline: by, stepFree, womenOnly, duration: 30, topicId: kind === 'coaching' ? topicId : undefined })
+    onSent()
+  }
+
+  return (
+    <form onSubmit={send} className="stack">
+      <div>
+        <h1><label htmlFor="need">What do you need, Meera?</label></h1>
+        <p className="muted">{over ? 'The campus is closing. Restart the day to try again.' : next ? `Your next class is at ${clock(next.start)} in ${placeById[next.place].name}.` : 'You have no more classes today.'}</p>
+      </div>
+      <textarea id="need" rows={3} value={text} onChange={(e) => { setText(e.target.value); setError('') }} placeholder="Say it in your own words"
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+      {!started && (
+        <div className="examples">
+          <p className="muted">Try one</p>
+          {EXAMPLES.map((x) => <button type="button" key={x.short} onClick={() => { setEdits({}); setText(x.text) }}>{x.short}</button>)}
+        </div>
+      )}
+      {started && (
+        <div className="details">
+          <div className="segments" role="radiogroup" aria-label="Kind of help">
+            {([['help', 'Walk with me'], ['coaching', 'Explain it'], ['notes', 'Notes']] as const).map(([k, label]) => (
+              <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => edit({ kind: k })} /><span>{label}</span></label>
+            ))}
+          </div>
+          {kind === 'help' && (
+            <div className="trip">
+              <label><span>From</span><PlaceSelect value={from} onChange={(p) => edit({ from: p })} /></label>
+              <label><span>To</span><PlaceSelect value={to} onChange={(p) => edit({ to: p })} /></label>
+            </div>
+          )}
+          {kind === 'coaching' && (
+            <label className="line"><span>Topic</span>
+              <select value={topicId} onChange={(e) => edit({ topicId: e.target.value })}>{TOPICS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+            </label>
+          )}
+          {kind !== 'notes' && (
+            <>
+              {urgent ? <p className="safety"><strong>We’ll find the soonest person.</strong> Volunteers can walk with you, not treat you. If it’s serious, call an ambulance first.</p> : <label className="line"><span>{kind === 'help' ? 'Be there by' : 'Finish by'}</span>
+                <select value={by} onChange={(e) => edit({ by: Number(e.target.value) })}>{times.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select>
+              </label>}
+              <div className="toggles">
+                {kind === 'help' && <label><input type="checkbox" checked={urgent} onChange={(e) => edit({ urgent: e.target.checked })} /><span>I’m hurt</span></label>}
+                <label><input type="checkbox" checked={stepFree} onChange={(e) => edit({ stepFree: e.target.checked })} /><span>No stairs</span></label>
+                <label><input type="checkbox" checked={womenOnly} onChange={(e) => edit({ womenOnly: e.target.checked })} /><span>Women only</span></label>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row">
+        <button className="primary grow">{kind === 'notes' && started ? 'Search notes' : 'Find someone'}</button>
+        {onBack && <button type="button" className="plain" onClick={onBack}>Back</button>}
+      </div>
+    </form>
+  )
+}
+
+function PlaceSelect({ value, onChange }: { value: PlaceId; onChange: (p: PlaceId) => void }) {
+  return <select value={value} onChange={(e) => onChange(e.target.value as PlaceId)}>{PLACES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+}

@@ -1,0 +1,34 @@
+/* Laptop page */
+body { overflow: hidden; }
+.web { position: relative; height: 100dvh; }
+.topbar { position: absolute; z-index: 4; inset: 1rem 1rem auto; height: 3.75rem; display: flex; align-items: center; gap: 1.5rem; padding: 0 .5rem 0 1.4rem; background: var(--paper); border-radius: 16px; box-shadow: var(--shadow); }
+.topbar .brand { font-size: 1.25rem; padding-top: .15rem; }
+.topbar nav { display: flex; align-self: stretch; margin-right: auto; }
+.topbar nav button { position: relative; background: none; border: 0; padding: .15rem .9rem 0; color: var(--muted); font-weight: 600; }
+.topbar nav button:hover { color: var(--ink); }
+.topbar nav button[aria-current] { color: var(--ink); }
+.topbar nav button[aria-current]::after { content: ''; position: absolute; inset: auto .9rem 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); }
+.topbar a { color: var(--ink); font-weight: 600; text-underline-offset: .25em; text-decoration-color: #b4bdcc; padding: .8rem 0 .65rem; }
+.topbar a:hover { text-decoration-color: currentColor; }
+.topbar .bar { box-shadow: none; padding: 0; border-left: 1px solid var(--line); border-radius: 0; padding-left: .4rem; }
+
+.panel { position: absolute; z-index: 3; left: 1rem; top: 5.5rem; width: 24.5rem; max-height: calc(100dvh - 6.5rem); display: flex; flex-direction: column; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
+.panel .content { overflow-y: auto; scrollbar-width: thin; padding: 1.4rem; }
+.panel footer { padding: .7rem 1.4rem .6rem; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); }
+.web-follow { position: absolute; z-index: 2; right: 1rem; bottom: 1rem; }
+
+/* Reading pages get more room */
+@media (min-width: 1001px) { .challenge li { grid-template-columns: 15rem 1fr; align-items: center; } .challenge li p strong { display: block; } }
+.panel.is-notes, .panel.is-proof { width: min(46rem, 58vw); }
+.is-notes .shelf { columns: 2; column-gap: 2rem; }
+.is-notes .shelf li { break-inside: avoid; border-top: 1px solid var(--line); }
+.is-proof .stack { grid-template-columns: repeat(3, 1fr); column-gap: 1.75rem; }
+.is-proof .stack > :not(.metric) { grid-column: 1 / -1; }
+.is-proof .stack > .primary { justify-self: start; }
+.is-proof .metric dd { grid-template-columns: 1fr 4.2rem; }
+
+@media (max-width: 1000px) {
+  .topbar a { display: none; }
+  .is-notes .shelf { columns: 1; }
+  .is-proof .stack { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Phones get the phone version. Add ?web to stay here. -->
+    <script>if (innerWidth <= 800 && !location.search.includes('web')) location.replace('/mobile.html')</script>
+    <title>CampusHelp: someone on campus can help</title>
+    <meta name="description" content="A simulated campus that matches students who need a hand, a coach or notes with someone who is free and nearby." />
+    <link rel="preload" href="/models/assets.glb" as="fetch" crossorigin />
+    <meta name="theme-color" content="#17243b" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/web/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,209 @@
+import { useSyncExternalStore } from 'react'
+import type { ClosureId, PlaceId } from '../engine/campus'
+import type { Request } from '../engine/types'
+import { DAY_END, World, type NewRequest } from '../engine/world'
+
+const START = 10 * 60 + 15 // Meera is in the library, with class at 11:00
+const SEED = 15 // which simulated day the app opens on
+const RATE = { normal: 0.4, fast: 4 } // campus minutes per second
+const READING = 0.25 // while a request waits for your answer, time slows down so you can read it
+export const TABS = ['Ask', 'Help', 'Notes', 'Campus', 'Proof'] as const
+export type Tab = (typeof TABS)[number]
+export const SEARCH_MS = 2000
+export type Thanks = { requestId: number; helper: string; text: string }
+export type Preview = { from: PlaceId; to: PlaceId; stepFree: boolean }
+
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Holds the running simulation. The map reads `world` every frame; React re-renders only when something it shows changes. */
+class Store {
+  world = new World({ seed: SEED, startAt: START, withVolunteer: true })
+  tab: Tab = 'Ask'
+  place: PlaceId | null = null // the place being looked at up close
+  justHelped: number | null = null // the request Dev has just finished
+  helpNotice = ''
+  private jobId: number | null = null
+  private offered: Request | null = null // the last request put to Dev, until it is answered
+  playing = !calm
+  speed: keyof typeof RATE = 'normal'
+  view: '3d' | 'flat' = '3d'
+  wide = false // show the whole campus instead of following the match
+  inset = { left: 0, bottom: 0, top: 0 } // how much of the map the panel or sheet covers, in pixels
+  free = false // the person is moving the camera themselves
+  focusId: number | null = null
+  watchId: number | null = null // somebody else's request, picked in the Campus tab
+  preview: Preview | null = null
+  search: { id: number; at: number; able: number[]; feasible: number[] } | null = null
+  notice = '' // about a path
+  takeover: { id: number; helperId: number; text: string } | null = null // about one request
+  thanks: Thanks[] = []
+  version = 0
+  day = 0 // goes up on restart, so half-written requests are cleared too
+  private listeners = new Set<() => void>()
+  private shown = ''
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+  snapshot = () => this.version
+  emit() { this.version++; for (const l of this.listeners) l() }
+
+  helping() { return this.tab === 'Help' }
+  /** The request the map and panel are about. On the Help side that is Dev's own job, or the one being offered. */
+  focused(): Request | undefined {
+    if (this.helping()) return this.world.job() ?? this.world.offer?.request
+    if (this.tab === 'Campus' && this.watchId !== null) return this.world.requests.find((r) => r.id === this.watchId)
+    return this.requested()
+  }
+  private requested() { return this.focusId === null ? undefined : this.world.requests.find((r) => r.id === this.focusId) }
+  running() { return this.playing && this.world.now < DAY_END }
+  /** Halfway through the search the volunteers who can't make it drop out. */
+  narrowed() { return !!this.search && performance.now() - this.search.at > SEARCH_MS / 2 - 30 }
+  searching() { return !!this.search && performance.now() - this.search.at < SEARCH_MS }
+
+  /** Called by the map on every frame. The panel shows whole minutes, so it only needs to hear about those. */
+  frame(seconds: number) {
+    if (this.running() && !this.searching()) {
+      this.world.advance(seconds * RATE[this.speed] * (this.helping() && this.world.offer ? READING : 1))
+      this.watchJob()
+    }
+    const shown = `${Math.floor(this.world.now)}|${this.world.requests.map((r) => r.status[0]).join('')}|${this.world.offer?.request.id}`
+    if (shown !== this.shown) { this.shown = shown; this.emit() }
+  }
+
+  /** Notice when Dev's job ends, so the panel can say thank you, or why it went to someone else. */
+  private watchJob() {
+    const job = this.world.job()
+    const offer = this.world.offer?.request ?? null
+    if (this.offered && offer !== this.offered && job !== this.offered) this.helpNotice = `${this.world.people[this.offered.requesterId].name.split(' ')[0]}’s request has gone to someone else.`
+    this.offered = offer
+    if (job) { this.jobId = job.id; this.justHelped = null; this.helpNotice = ''; return }
+    if (this.jobId === null) return
+    const r = this.world.requests.find((x) => x.id === this.jobId)
+    if (r?.status === 'done') this.justHelped = r.id
+    else this.helpNotice = 'That route changed, so someone else is going instead.'
+    this.jobId = null
+  }
+
+  setTab(tab: Tab) {
+    this.tab = tab
+    this.watchId = null
+    this.place = null
+    this.preview = null
+    this.wide = false
+    this.emit()
+  }
+  watch(id: number) { this.watchId = this.watchId === id ? null : id; this.place = null; this.wide = false; this.emit() }
+  /** Fly to a place and show what is happening there. */
+  visit(place: PlaceId | null) {
+    if (place) this.tab = 'Campus'
+    this.place = place
+    this.recentres++
+    this.emit()
+  }
+
+  startHelping() {
+    this.world.setHelping(true)
+    this.playing = true
+    this.helpNotice = ''
+    if (!this.world.offer) this.world.stageInjury()
+    this.watchJob()
+    this.emit()
+  }
+  stopHelping() { this.world.setHelping(false); this.offered = null; this.justHelped = null; this.helpNotice = ''; this.emit() }
+  accept() {
+    if (!this.world.accept()) this.helpNotice = 'You’d no longer make it in time, so we asked someone else.'
+    this.wide = false
+    this.watchJob()
+    this.emit()
+  }
+  decline() { this.world.decline(); this.offered = this.world.offer?.request ?? null; this.helpNotice = 'No problem. Someone else has been asked.'; this.emit() }
+  dropJob(id: number) {
+    this.world.cancelHelper(id)
+    const r = this.world.requests.find((x) => x.id === id)
+    this.jobId = null
+    this.helpNotice = r?.match ? `${this.world.people[r.match.helperId].name.split(' ')[0]} is going instead.` : 'We’re looking for someone else.'
+    this.emit()
+  }
+  /** Run the day forward until someone needs Dev. */
+  nextOffer() {
+    this.world.setHelping(true)
+    this.justHelped = null
+    this.helpNotice = ''
+    this.playing = true
+    this.speed = 'normal'
+    while (!this.world.offer && !this.world.job() && this.world.now < DAY_END) this.world.advance(1)
+    if (!this.world.offer) this.helpNotice = 'That was the last request today.'
+    this.emit()
+  }
+
+  private showSearch(r: Request) {
+    if (calm || !r.match) return
+    this.search = { id: r.id, at: performance.now(), able: r.match.considered, feasible: r.match.feasible }
+    setTimeout(() => this.emit(), SEARCH_MS / 2)
+    setTimeout(() => this.emit(), SEARCH_MS + 20)
+  }
+
+  ask(r: NewRequest): Request {
+    const req = this.world.post(r)
+    this.focusId = req.id
+    this.preview = null
+    this.takeover = null
+    this.wide = false
+    this.showSearch(req)
+    this.emit()
+    return req
+  }
+  cancelHelper(id: number) {
+    const r = this.world.requests.find((x) => x.id === id)
+    const before = r?.match && this.world.people[r.match.helperId].name.split(' ')[0]
+    if (!r || !this.world.cancelHelper(id)) return
+    const now = r.match as Request['match']
+    this.focusId = id
+    this.takeover = now ? { id, helperId: now.helperId, text: `${before} can’t come. ${this.world.people[now.helperId].name.split(' ')[0]} is taking over.` } : null
+    this.showSearch(r)
+    this.emit()
+  }
+  withdraw(id: number) {
+    this.world.withdraw(id)
+    if (this.focusId === id) this.focusId = this.world.requests.findLast((r) => r.mine)?.id ?? null
+    this.emit()
+  }
+  skipTo(minute: number) {
+    this.world.advance(Math.max(0, minute - this.world.now))
+    this.watchJob()
+    this.playing = true
+    this.speed = 'normal'
+    this.wide = false
+    this.emit()
+  }
+  setClosed(id: ClosureId, closed: boolean) {
+    const n = this.world.setClosed(id, closed)
+    this.watchJob()
+    const what = id === 'ramp' ? 'The ramp' : 'The path to Block B'
+    this.notice = `${what} is ${closed ? 'closed' : 'open again'}. ${n === 0 ? 'No upcoming matches needed changing.' : `${n} upcoming ${n === 1 ? 'match was' : 'matches were'} replanned.`}`
+    this.emit()
+  }
+  setPreview(p: Preview | null) {
+    if (p?.from === this.preview?.from && p?.to === this.preview?.to && p?.stepFree === this.preview?.stepFree) return
+    this.preview = p
+    this.emit()
+  }
+  setInset(i: Store['inset']) { if (i.left !== this.inset.left || i.bottom !== this.inset.bottom || i.top !== this.inset.top) { this.inset = i; this.emit() } }
+  setFree(free: boolean) { if (free !== this.free) { this.free = free; this.emit() } }
+  /** Swap between following the match and seeing the whole campus. */
+  recentre() { if (this.place && !this.free) return this.visit(null); this.wide = this.free ? this.wide : !this.wide; this.free = false; this.recentres++; this.emit() }
+  recentres = 0
+  thank(t: Thanks) { this.thanks = [t, ...this.thanks]; this.emit() }
+  set<K extends 'playing' | 'speed' | 'view' | 'focusId'>(k: K, v: Store[K]) { (this as Store)[k] = v; if (k === 'focusId') { this.wide = false; this.place = null } this.emit() }
+  restart() {
+    this.day++
+    this.world = new World({ seed: SEED, startAt: START, withVolunteer: true })
+    Object.assign(this, { place: null, watchId: null, justHelped: null, helpNotice: '', jobId: null, offered: null, focusId: null, preview: null, search: null, notice: '', takeover: null, thanks: [], playing: !calm, speed: 'normal', wide: false })
+    this.emit()
+  }
+}
+
+export const store = new Store()
+export function useStore(): Store {
+  useSyncExternalStore(store.subscribe, store.snapshot)
+  return store
+}

@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { CampusMap, FollowButton, Icon, TimeControls, ViewControls } from '../ui/CampusMap'
+import { store, TABS, useStore, type Tab } from '../ui/store'
+import { useTabs } from '../ui/Tabs'
+
+const ICONS: Record<Tab, string> = {
+  Ask: 'M4 4h12v9H9.500L6 16v-3H4z',
+  Help: 'M10 16.500S3.500 12.700 3.500 8.200A3.400 3.400 0 0 1 10 6.600a3.400 3.400 0 0 1 6.500 1.600c0 4.500-6.500 8.300-6.500 8.300z',
+  Notes: 'M5 3h7l3 3v11H5zM8 9h4M8 12.500h4',
+  Campus: 'M10 17s5-4.700 5-8.500a5 5 0 0 0-10 0C5 12.300 10 17 10 17zM10 10a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z',
+  Proof: 'M4 16h12M6 13V9M10 13V4M14 13V7',
+}
+/** How much of the screen the sheet covers at each stop. */
+const STOPS = { low: 0.2, middle: 0.58, high: 0.9 }
+type Stop = keyof typeof STOPS
+
+/** The phone page: the campus fills the screen, with a sheet to drag up and tabs within reach of the thumb. */
+export function MobileApp() {
+  const { tab, setTab, content } = useTabs()
+  const { focusId, place, world } = useStore()
+  const focus = store.focused()
+  const status = `${focus?.id}-${focus?.status}`
+  const body = useRef<HTMLDivElement>(null)
+  const screen = useRef<HTMLDivElement>(null)
+  const [stop, setStop] = useState<Stop>('middle')
+  const [drag, setDrag] = useState<number | null>(null)
+  const from = useRef({ y: 0, share: 0, moved: false })
+
+  useEffect(() => {
+    const measure = () => store.setInset({ left: 0, bottom: screen.current!.offsetHeight * Math.min(STOPS[stop], STOPS.middle), top: 70 })
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [stop])
+  // A new match should leave room to watch it on the map.
+  useEffect(() => { if (focusId !== null) setStop('middle') }, [focusId])
+  useEffect(() => { if (place) setStop('middle') }, [place])
+
+  // A request for you must never arrive behind a closed sheet.
+  const offerId = world.offer?.request.id
+  useEffect(() => { if (offerId !== undefined && store.helping()) setStop((s) => (s === 'low' ? 'middle' : s)) }, [offerId])
+
+  // When something happens (a match, the meeting, the arrival), bring the headline back into view.
+  useEffect(() => { body.current?.scrollTo({ top: 0, behavior: 'smooth' }) }, [status, focusId, place])
+
+  const share = (e: PointerEvent) => Math.min(STOPS.high, Math.max(0.14, from.current.share + (from.current.y - e.clientY) / screen.current!.offsetHeight))
+  const start = (e: PointerEvent<HTMLButtonElement>) => {
+    from.current = { y: e.clientY, share: STOPS[stop], moved: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag(STOPS[stop])
+  }
+  const move = (e: PointerEvent) => {
+    if (drag === null) return
+    if (Math.abs(e.clientY - from.current.y) > 5) from.current.moved = true
+    setDrag(share(e))
+  }
+  const end = (e: PointerEvent) => {
+    if (drag === null) return
+    const at = share(e)
+    if (from.current.moved) setStop((Object.keys(STOPS) as Stop[]).reduce((a, b) => (Math.abs(STOPS[b] - at) < Math.abs(STOPS[a] - at) ? b : a)))
+    setDrag(null)
+  }
+  const tap = () => { if (!from.current.moved) setStop(stop === 'high' ? 'middle' : stop === 'middle' ? 'high' : 'middle'); from.current.moved = false }
+  const open = (t: Tab) => {
+    if (t === tab) return setStop(stop === 'low' ? 'middle' : 'low')
+    setTab(t)
+    setStop(t === 'Notes' || t === 'Proof' ? 'high' : 'middle')
+  }
+
+  return (
+    <div className="stage">
+      <aside className="stage-note">
+        <strong className="brand">CampusHelp</strong>
+        <h1>The phone version</h1>
+        <p>This is what students see on their phones. Drag the sheet up or down, and use the tabs at the bottom.</p>
+        <a className="plain" href="/">Open the web version</a>
+      </aside>
+      <div className="phone" ref={screen}>
+        <CampusMap />
+        <div className="phone-top">
+          <div className="bar"><TimeControls /></div>
+          <div className="bar"><ViewControls /></div>
+        </div>
+        <main className={`sheet ${drag === null ? '' : 'is-dragging'}`} style={{ height: `${(drag ?? STOPS[stop]) * 100}%` }}>
+          {stop !== 'high' && drag === null && <div className="sheet-float"><FollowButton /></div>}
+          <button className="handle" aria-label={stop === 'high' ? 'Make the sheet smaller' : 'Make the sheet bigger'} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={() => setDrag(null)} onClick={tap}><i /></button>
+          <div className="sheet-body" ref={body}>
+            {content}
+            <p className="muted sheet-foot">A simulated campus. Everyone here is made up.</p>
+          </div>
+        </main>
+        <nav className="tabbar" aria-label="Sections">
+          {TABS.map((t) => (
+            <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => open(t)}><Icon><path d={ICONS[t]} /></Icon>{t}{t === 'Help' && world.offer && (tab !== 'Help' || stop === 'low') && <i className="dot" role="img" aria-label="Someone needs you" />}</button>
+          ))}
+        </nav>
+      </div>
+    </div>
+  )
+}
