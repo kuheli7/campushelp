@@ -3,7 +3,7 @@
 const { chromium } = require('playwright')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const output = process.env.MOBILE_SHOTS || 'C:/Users/Kuheli/AppData/Local/Temp/claude/s/246295836165/scratchpad/mobile-shots'
+const output = process.env.MOBILE_SHOTS || path.join(require('node:os').tmpdir(), 'campushelp-mobile-shots')
 const baseline = process.argv.includes('--before')
 
 function audit() {
@@ -110,10 +110,15 @@ async function walk(browser, width, height) {
   await shot('offer')
   await handle.tap()
   await shot('offer-full')
+  // An injury goes to whoever can arrive first, so Dev's first offer may be the next ordinary request.
+  if (!(await page.getByRole('button', { name: /I’ll help/ }).count())) {
+    await tap('Skip to the next request')
+    await shot('next-offer')
+  }
   await tap(/I’ll help/)
   await shot('accepted')
   await tap('Fast forward')
-  await tap('Play')
+  if (await page.getByRole('button', { name: 'Play', exact: true }).count()) await tap('Play')
   await page.locator('.record').waitFor({ timeout: 60000 })
   await tap('Pause')
   await shot('record')

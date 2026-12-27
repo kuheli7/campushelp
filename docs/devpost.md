@@ -1,6 +1,6 @@
 # CampusHelp
 
-Live demo: LINK
+Live demo: https://kuheli7.github.io/campushelp/
 
 Video: LINK
 
@@ -26,7 +26,7 @@ A seed generates the same simulated day each time. Students have classes and pla
 
 Dijkstra’s algorithm finds the shortest walking routes, including separate step-free routes. We check whether both students can meet, finish in time and reach their next commitments. The Hungarian algorithm then picks the set of matches with the lowest total cost for the open requests in each round. Urgent requests take priority. For ordinary requests, the aim is to help as many people as possible, then keep detours and waits short.
 
-The Proof tab turns a deliberately busy moment into a puzzle. You assign volunteers to five students by hand. For a broader comparison, a background worker replays the same 30 simulated days for three methods. It compares asking the nearest person, matching one request at a time and matching requests together.
+The Proof tab turns a deliberately busy moment into a puzzle. You assign volunteers to five students by hand. For a broader comparison, a background worker replays the same 30 simulated days for four methods. It compares asking the nearest person, matching one request at a time and matching requests together.
 
 **AI use.** The app was built with AI coding tools, guided by the author’s idea and decisions. Claude Code (Anthropic) wrote the first version and the sample notes, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script, the faster first load, the request-reading and engine fixes, the phone polish and the first drafts of the docs, and helped with research, critique and code review. The demo video’s narration is spoken by Gemini text-to-speech (Google). The app itself uses plain rules and a word list to read requests. It contains no AI model.
 
