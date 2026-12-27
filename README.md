@@ -53,4 +53,4 @@ Built with React, TypeScript, Vite and Three.js. It runs fully in the browser. T
 
 ## AI use
 
-Claude Code (Anthropic) wrote most of the code and the sample notes, working from the author's idea and decisions. Codex (OpenAI) wrote the Blender script for the trees and students, and was used for research, critique and code review.
+The app was built with AI coding tools, working from the author's idea and decisions. Claude Code (Anthropic) wrote the first version and the sample notes, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script for the trees and students, the faster first load, the request-reading and engine fixes, the phone polish and the first drafts of the docs, and was used for research, critique and code review. The demo video's narration is spoken by Gemini text-to-speech (Google).

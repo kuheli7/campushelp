@@ -28,7 +28,7 @@ Dijkstra’s algorithm finds the shortest walking routes, including separate ste
 
 The Proof tab turns a deliberately busy moment into a puzzle. You assign volunteers to five students by hand. For a broader comparison, a background worker replays the same 30 simulated days for three methods. It compares asking the nearest person, matching one request at a time and matching requests together.
 
-**AI use.** Claude Code (Anthropic) wrote most of the code and the sample notes, guided by the author’s idea and decisions. Codex (OpenAI) wrote the Blender script and helped with research, critique and code review. The app itself uses plain rules and a word list to read requests. It contains no AI model.
+**AI use.** The app was built with AI coding tools, guided by the author’s idea and decisions. Claude Code (Anthropic) wrote the first version and the sample notes, planned each later change and reviewed every one. Codex (OpenAI) wrote the Blender script, the faster first load, the request-reading and engine fixes, the phone polish and the first drafts of the docs, and helped with research, critique and code review. The demo video’s narration is spoken by Gemini text-to-speech (Google). The app itself uses plain rules and a word list to read requests. It contains no AI model.
 
 ## Challenges we ran into
 
