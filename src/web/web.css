@@ -11,6 +11,10 @@ body { overflow: hidden; }
 .topbar a { color: var(--ink); font-weight: 600; text-underline-offset: .25em; text-decoration-color: #b4bdcc; padding: .8rem 0 .65rem; }
 .topbar a:hover { text-decoration-color: currentColor; }
 .topbar .bar { box-shadow: none; padding: 0; border-left: 1px solid var(--line); border-radius: 0; padding-left: .4rem; }
+.topbar .clock-hint { max-width: 8rem; padding-left: .5rem; line-height: 1.2; }
+@media (max-width: 1220px) {
+  .topbar .clock-hint { position: absolute; top: calc(100% + .5rem); right: 0; max-width: none; padding: .5rem .8rem; background: var(--paper); border-radius: 10px; box-shadow: var(--shadow); }
+}
 
 .panel { position: absolute; z-index: 3; left: 1rem; top: 5.5rem; width: 24.5rem; max-height: calc(100dvh - 6.5rem); display: flex; flex-direction: column; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
 .panel .content { overflow-y: auto; scrollbar-width: thin; padding: 1.4rem; }

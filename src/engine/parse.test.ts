@@ -25,6 +25,61 @@ const cases = [
 ]
 
 describe('reading student requests', () => {
+  it('treats the classroom as the destination', () => {
+    expect(parseRequest('Could you walk me to my class in Block A by 10:50?', 615))
+      .toMatchObject({ from: undefined, to: 'blockA', by: 650 })
+    expect(parseRequest('Class in Block A. Walk me from the Library.', 615))
+      .toMatchObject({ from: 'library', to: 'blockA' })
+    expect(parseRequest('Walk me to Block B', 615)).toMatchObject({ from: undefined, to: 'blockB' })
+    expect(parseRequest('I need to get to my class in Block A by 10:50.', 615))
+      .toMatchObject({ from: undefined, to: 'blockA', by: 650 })
+    expect(parseRequest('I’m in a wheelchair. My class is in Block B. Walk with me?', 615))
+      .toMatchObject({ from: undefined, unknownFrom: undefined, to: 'blockB' })
+    expect(parseRequest('Walk me to my class at 11 in Block A.', 615))
+      .toMatchObject({ from: undefined, to: 'blockA', by: 660 })
+  })
+
+  it('separates the earliest meeting from the walk deadline', () => {
+    expect(parseRequest('Meet me at the library at 10:30 and walk me to Block C by 11.', 615))
+      .toMatchObject({ from: 'library', to: 'blockC', meetAfter: 630, by: 660 })
+    expect(parseRequest('Walk me to Block A by 11, meet me at 10:35.', 615))
+      .toMatchObject({ meetAfter: 635, by: 660 })
+  })
+
+  it('reads a stair restriction without inferring an injury', () => {
+    for (const restriction of ["I can't walk up stairs", 'I can’t walk down the steps', 'I cannot walk on stairs', 'I can’t walk upstairs', 'I can’t use stairs or I can’t walk down stairs']) {
+      expect(parseRequest(restriction + '. Please carry my bag to Block C by 11.', 615))
+        .toMatchObject({ stepFree: true, urgent: false, kind: 'help', to: 'blockC', by: 660 })
+    }
+  })
+
+  it('distinguishes carrying notes from asking for notes', () => {
+    for (const item of ['notes', 'books', 'bag', 'laptop']) {
+      expect(parseRequest(`Please carry my ${item} from the Library to Block C by 11.`, 615))
+        .toMatchObject({ kind: 'help', ambiguity: undefined, from: 'library', to: 'blockC', by: 660 })
+    }
+    expect(parseRequest('Can you share notes on algebra?', 615).kind).toBe('notes')
+    expect(parseRequest('My notes are heavy. Walk me to Block A.', 615).kind).toBe('help')
+    expect(parseRequest('I have my notes. Walk me to Block A.', 615).kind).toBe('help')
+    expect(parseRequest('I need help carrying my notes on recursion to Block C.', 615).kind).toBe('help')
+    expect(parseRequest('Walk me to Block C with my SQL notes.', 615).kind).toBe('help')
+    expect(parseRequest('I need my notes carried from the Library to Block C.', 615).kind).toBe('help')
+  })
+
+  it('recognises no male volunteers and equivalent preferences', () => {
+    for (const phrase of ['No male volunteers, please.', 'no male', 'no men', 'female helper', 'women only']) {
+      expect(parseRequest(phrase, 615).womenOnly, phrase).toBe(true)
+    }
+  })
+
+  it('keeps unknown place names for correction', () => {
+    expect(parseRequest('Walk me to the Music Building', 615)).toMatchObject({ to: undefined, unknownTo: 'Music Building' })
+    expect(parseRequest('Walk from the Music Building to my class in Block C by 11.', 615))
+      .toMatchObject({ from: undefined, unknownFrom: 'Music Building', to: 'blockC' })
+    expect(parseRequest('From the Library to Music Hall by 11.', 615))
+      .toMatchObject({ from: 'library', to: undefined, unknownTo: 'Music Hall' })
+  })
+
   it.each(PLACES)('reads $name in either direction', ({ id, name }) => {
     const other = id === 'library' ? 'Block B' : 'the library'
     expect(parseRequest(`Walk me from ${other} to the ${name} by 11.`, 615).to).toBe(id)

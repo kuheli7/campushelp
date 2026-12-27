@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PLACES } from './campus'
-import { askerSlots, bestOption, COACHING_MINUTES } from './match'
+import { askerSlots, COACHING_MINUTES } from './match'
 import { parseRequest } from './parse'
 import { ME, VOLUNTEER } from './people'
 import { topicById } from './topics'
@@ -54,24 +54,23 @@ it('preserves staggered group walks on the map through a closure', () => {
   }
 })
 
-it('dispatches the 10:16 helper immediately instead of holding the injury for Dev', () => {
-  const w = new World(opening)
+it.each(['accept', 'decline', 'timeout'])('waits for Dev on priority walks (%s)', (reply) => {
+  const w = new World({ ...opening, seed: 2031, helperShare: 0, requests: 0 })
   w.setHelping(true)
-  expect(w.stageInjury()).toBe(true)
-  const r = w.requests.at(-1)!
-  expect(r.match?.start).toBe(616)
-  expect(r.confirmedAt).toBe(615)
-  expect(r.match?.helperId).not.toBe(VOLUNTEER)
-  expect(w.offer).toBeNull()
-})
-
-it('sends an opted-in Dev immediately when only he can help with the injury', () => {
-  const w = new World({ ...opening, helperShare: 0, requests: 0 })
-  w.setHelping(true)
-  expect(w.stageInjury()).toBe(true)
-  expect(w.offer).toBeNull()
-  expect(w.job()?.confirmedAt).toBe(615)
-  expect(w.job()?.match?.start).toBe(619)
+  const asker = w.people.find(p => p.id > 1 && w.placeOf(p.id) === 'library' && w.people[p.id].busy.every(b => b.end <= 615 || b.start >= 650))!
+  const r = w.post({ ...bag, urgent: true, to: 'health' }, asker.id)
+  w.advance(1)
+  expect(w.job()).toBeUndefined()
+  expect(w.offer?.request).toBe(r)
+  if (reply === 'accept') {
+    expect(w.accept()).toBe(true)
+    expect(w.job()).toBe(r)
+  } else {
+    if (reply === 'decline') w.decline()
+    else w.advance(6)
+    expect(r.excluded).toContain(VOLUNTEER)
+    expect(w.job()).toBeUndefined()
+  }
 })
 
 it('fits four volunteers, takes over immediately and replans the step-free walk when the ramp closes', async () => {
@@ -96,21 +95,15 @@ it('fits four volunteers, takes over immediately and replans the step-free walk 
   expect(s.takeover?.text).toContain('Arjun is taking over at 10:38 am')
 })
 
-it('sends someone faster than Dev for the staged injury and offers Dev a walk within 45 minutes', async () => {
+it('starts without staging anything and offers Dev an ordinary walk within 45 minutes', async () => {
   const s = await demoStore()
   const w = s.world
   const now = w.now
-  // Compare against the same timetables before the injury reserves the student's time.
-  const before = w.people.map((p) => ({ ...p }))
+  expect(w.seed).toBe(2031)
+  const count = w.requests.length
   s.startHelping()
-  const injury = w.requests.at(-1)!
-  expect(injury.urgent).toBe(true)
-  const slots = askerSlots(before[injury.requesterId], injury, now, w.routes)
-  const dev = bestOption(before[VOLUNTEER], slots, injury, now, w.routes)!
-  expect(dev.start).toBe(620)
-  expect(injury.match!.start).toBeLessThan(dev.start)
-  expect(injury.match!.helperId).not.toBe(VOLUNTEER)
-  expect(s.helpNotice).toBe('Divya is hurt. Ananya can get there first, at 10:16 am.')
+  expect(w.requests).toHaveLength(count)
+  expect(s.helpNotice).toBe('')
   s.nextOffer()
   expect(w.now - now).toBeLessThanOrEqual(45)
   expect(w.now).toBe(633)
@@ -120,6 +113,22 @@ it('sends someone faster than Dev for the staged injury and offers Dev a walk wi
   expect(request).toMatchObject({ kind: 'help', stepFree: true, from: 'library', to: 'labs' })
   expect(option).toMatchObject({ start: 635, end: 639, nextStart: 720 })
   expect(until).toBe(638)
+})
+
+it('keeps Priya’s offered times when Dev skips while paused and accepts', async () => {
+  const s = await demoStore()
+  s.setTab('Help')
+  s.startHelping()
+  s.frame(0.25) // The pause click lands between whole simulated minutes.
+  s.set('playing', false)
+  s.nextOffer()
+  const { start, end } = s.world.offer!.option
+  expect({ start, end }).toEqual({ start: 635, end: 639 })
+  s.frame(1)
+  s.accept()
+  expect(s.world.job()?.match).toMatchObject({ start, end })
+  expect(s.world.now).toBe(633)
+  expect(s.running()).toBe(false)
 })
 
 it('finds a coach for the transitive dependency example on the opening day', async () => {

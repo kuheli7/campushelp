@@ -28,14 +28,14 @@ export function Help() {
             <p>{next ? next.start > world.now ? `You’re free until your ${clock(next.start)} class in ${placeById[next.place].name}.` : `You’re in class until ${clock(next.end)}.` : 'You have no more classes today.'}</p>
           </div>
           {!world.helping && <p>See who needs a hand with their bag and how much walking it adds. You can choose a trip that fits your day.</p>}
-          <p className="muted">If you can reach an injured student first, we’ll send you automatically. For other requests, you choose.</p>
+          <p className="muted">Accept or decline each offer, including priority walks to the Health Centre.</p>
           {world.helping
             ? <button className="primary wide" onClick={() => s.nextOffer()}>Skip to the next request</button>
             : <button className="primary wide" onClick={() => s.startHelping()}>Start helping</button>}
         </>
       )}
       {s.helpNotice && !job && !world.offer && <p className="notice" role="status">{s.helpNotice}</p>}
-      <Record helped={helped} world={world} />
+      <Record helped={helped} />
       {world.helping && !job && !world.offer && <button className="plain wide" onClick={() => s.stopHelping()}>Stop taking requests</button>}
     </div>
   )
@@ -66,7 +66,7 @@ function OfferCard() {
         <span className="avatar is-asker" aria-hidden="true">{name[0]}</span>
         <div>
           <h1 role="status">Can you help {name}?</h1>
-          <p className="muted">{r.title}. A {YEAR[asker.year - 1]}-year student.</p>
+          <p className="muted">{r.urgent ? 'Priority walk to the Health Centre' : r.title}. A {YEAR[asker.year - 1]}-year student.</p>
         </div>
       </div>
       <Stops r={r} start={o.start} end={o.end} world={world} />
@@ -116,33 +116,19 @@ function Finished({ r, world }: { r: Request; world: World }) {
   const name = first(world, r.requesterId)
   return (
     <article className="match">
-      <h1 role="status">{r.kind === 'help' ? `You got ${name} to ${r.to === 'health' || r.to === 'library' || r.to === 'labs' || r.to === 'hall' ? 'the ' : ''}${placeById[r.to].name}` : `${name} gets it now`}</h1>
-      <blockquote><p>{thanksFor(r)}</p><footer>{world.people[r.requesterId].name}</footer></blockquote>
+      <h1 role="status">{r.kind === 'help' ? `You got ${name} to ${r.to === 'health' || r.to === 'library' || r.to === 'labs' || r.to === 'hall' ? 'the ' : ''}${placeById[r.to].name}` : `You finished your session with ${name}`}</h1>
       <button className="primary wide" onClick={() => store.nextOffer()}>Skip to the next request</button>
     </article>
   )
 }
 
-const THANKS = {
-  hurt: ['I couldn’t have got here on my own. Thank you.', 'You came so quickly. Thank you.'],
-  help: ['You saved me from being late. Thank you.', 'That bag was heavy. Thanks for walking with me.', 'Thanks for finding the way without stairs.'],
-  coaching: ['The example finally made it click.', 'I was too shy to ask in class. Thanks for being patient.', 'I can do the next one myself now.'],
-}
-/** Simulated thank-you notes, chosen by request so each one stays the same. */
-function thanksFor(r: Request) {
-  const list = r.urgent ? THANKS.hurt : r.kind === 'coaching' ? THANKS.coaching : r.stepFree ? THANKS.help : THANKS.help.slice(0, 2)
-  return list[r.id % list.length]
-}
-
-function Record({ helped, world }: { helped: Request[]; world: World }) {
+function Record({ helped }: { helped: Request[] }) {
   if (!helped.length) return null
   const minutes = helped.reduce((n, r) => n + r.match!.end - r.match!.start, 0)
-  const ids = helped.map((r) => r.requesterId)
   return (
     <section className="card record">
       <h2>Your record today</h2>
       <p>You helped {helped.length} {helped.length === 1 ? 'person' : 'people'} for {minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : mins(minutes)}.</p>
-      <ul className="wall">{helped.map((r) => <li key={r.id}><q>{thanksFor(r)}</q> <span>{displayName(world, r.requesterId, ids)}, {clock(r.match!.end)}</span></li>)}</ul>
     </section>
   )
 }

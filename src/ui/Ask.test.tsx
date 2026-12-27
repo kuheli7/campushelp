@@ -47,7 +47,7 @@ function composer(text = '') {
   const type = (value: string) => field().onChange({ target: { value } })
   if (text) type(text)
   return {
-    click, type,
+    click, type, view: render,
     text: () => field().value as string,
     submit: () => render().props.onSubmit({ preventDefault() {} }),
     html: () => renderToStaticMarkup(render()),
@@ -63,6 +63,7 @@ it.each(['Carry my bag to class', 'Walk me to class, no stairs'])('uses Meera’
     const form = composer()
     form.click(label)
     expect(parseRequest(form.text(), at)).toMatchObject({ kind: 'help', stepFree: true, urgent: false, to, by, from: s.world.placeOf(ME) ?? 'commons', tooLate: false })
+    form.click('Clear')
   }
   s.world.advance(901 - s.world.now)
   const form = composer()
@@ -134,13 +135,69 @@ it('restores a walk draft after coaching and can book the example topic', () => 
   expect(s.focused()).toMatchObject({ kind: 'coaching', topicId: 'normal', status: 'matched' })
 })
 
-it('prioritises typed injuries even when editing a coaching example', () => {
+it('shows safety advice before a voluntary Health Centre walk', () => {
   const form = composer()
   form.click('Need a topic explained instead?')
   form.type('I twisted my ankle')
-  expect(form.html()).toContain('call an ambulance first')
+  const advice = 'If it&#x27;s serious, call an ambulance or campus security first.'
+  const action = 'Find someone to walk me to the Health Centre'
+  expect(form.html()).toContain(advice)
+  expect(form.html().indexOf(action)).toBeGreaterThan(form.html().indexOf(advice))
   form.submit()
-  expect(s.focused()).toMatchObject({ kind: 'help', urgent: true, to: 'health', status: 'matched' })
+  expect(s.focused()).toBeUndefined()
+  form.click(action)
+  expect(s.focused()).toMatchObject({ kind: 'help', urgent: true, stepFree: true, to: 'health', status: 'matched' })
+})
+
+it('starts at Meera and respects the meeting window', () => {
+  const form = composer('Meet me at the library at 10:46 and walk me to Block C by 11.')
+  expect(form.html()).toContain('10:46 am')
+  form.submit()
+  const r = s.focused()!
+  expect(r).toMatchObject({ from: 'library', to: 'blockC', deadline: 660, meetAfter: 646 })
+  expect(r.match!.start).toBeGreaterThanOrEqual(646)
+  expect(r.match!.end).toBeLessThanOrEqual(657)
+})
+
+it('never invents a place for a walk', () => {
+  const form = composer('Walk me to the Music Building')
+  expect(form.html()).toContain('We don&#x27;t know Music Building on this campus. Pick a place.')
+  expect(form.html()).toMatch(/<option value=""[^>]*selected="">Pick a place<\/option>/)
+  form.submit()
+  expect(s.focused()).toBeUndefined()
+  form.type('Walk me to the Library')
+  form.submit()
+  expect(form.html()).toContain('Pick two different places')
+  expect(s.focused()).toBeUndefined()
+  form.type('Walk with me')
+  form.submit()
+  expect(s.focused()).toBeUndefined()
+})
+
+it('keeps drafts and edits across tabs until cleared or sent', () => {
+  const text = 'Could you walk me to my class in Block A by 10:50?'
+  const form = composer(text)
+  const edit = (node: ReactNode): boolean => {
+    if (!isValidElement<{ children?: ReactNode; value?: number; onChange?: (e: {target: {value: string}}) => void }>(node)) return false
+    if (node.type === 'select' && node.props.value === 650) {
+      node.props.onChange!({ target: { value: '645' } })
+      return true
+    }
+    return Children.toArray(node.props.children).some(edit)
+  }
+  expect(edit(form.view())).toBe(true)
+  s.setTab('Campus')
+  s.setTab('Ask')
+  const back = composer()
+  expect(back.text()).toBe(text)
+  expect(back.html()).toContain('value="645" selected=""')
+  back.click('Clear')
+  expect(back.text()).toBe('')
+  back.type(text)
+  back.submit()
+  expect(s.focused()).toMatchObject({ from: 'library', to: 'blockA', deadline: 650 })
+  s.withdraw(s.focusId!)
+  expect(composer().text()).toBe('')
 })
 
 it.each(['Carry me to Block C', 'Can someone lift me'])('offers a walk instead of posting “%s”', (text) => {
@@ -150,6 +207,11 @@ it.each(['Carry me to Block C', 'Can someone lift me'])('offers a walk instead o
   expect(form.html()).toMatch(/walk with you.*carry your things.*never lift or carry people/i)
   form.click('Walk with me')
   expect(form.text()).toMatch(/walk with me/i)
+  if (!text.includes('Block C')) {
+    form.submit()
+    expect(s.focused()).toBeUndefined()
+    form.type(form.text() + ' to Block C')
+  }
   form.submit()
   expect(s.focused()?.kind).toBe('help')
 })

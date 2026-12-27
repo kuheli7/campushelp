@@ -24,14 +24,14 @@ export function PlaceCard({ id }: { id: PlaceId }) {
   const { world } = s
   const p = placeById[id]
   const from = world.placeOf(ME)
-  const walk = from && from !== id ? world.routes.minutes(from, id, { stepFree: true }) : 0
+  const walk = from && from !== id ? world.routes.minutes(from, id, { stepFree: true, assisted: true }) : 0
   const going = world.requests.filter((r) => (r.status === 'open' || r.status === 'matched' || r.status === 'active') && ((r.match?.place ?? r.from) === id || (r.match?.to ?? r.to) === id)).length
   return (
     <article className="match place">
       <h1 role="status">{p.name}</h1>
       <ul className="facts">
         {whatsOn(world, id).map((x) => <li key={x}>{x}</li>)}
-        {walk > 0 && Number.isFinite(walk) && <li>{walk} {walk === 1 ? 'minute' : 'minutes'} from Meera without stairs</li>}
+        {walk > 0 && Number.isFinite(walk) && <li>{walk} {walk === 1 ? 'minute' : 'minutes'} at Meera’s pace, no stairs</li>}
         {going > 0 && <li>{going} {going === 1 ? 'request' : 'requests'} starting or ending here</li>}
       </ul>
       <button className="plain wide" onClick={() => s.visit(null)}>Back to the whole campus</button>

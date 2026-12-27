@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
 import readme from '../../README.md?raw'
 import devpost from '../../docs/devpost.md?raw'
-import { runDay, STRATEGIES } from './bench'
+import { addScores, emptyScore, runDay, STRATEGIES } from './bench'
 
 it('compares all four methods on the first day in How it works', () => {
   const scores = Object.fromEntries(STRATEGIES.map((s) => [s, runDay(1001, s, 0.1, 60)]))
-  expect(scores).toEqual({
+  expect(scores).toMatchObject({
     askAround: { filled: 43, total: 60, detour: 112, wait: 349 },
     oneByOne: { filled: 43, total: 60, detour: 103, wait: 114 },
     greedy: { filled: 43, total: 60, detour: 78, wait: 2 },
@@ -36,6 +36,16 @@ it.each([5, 10, 20])('checks the 30-day fill-rate claim with %i walk volunteers 
     }
     expect((Math.max(...aware) - Math.min(...aware)) / 18).toBeLessThanOrEqual(1.5)
     if (start === 1) {
+      // Same 30 days and accumulation as the worker. At the default setting
+      // all timetable methods fill more step-free walks, with little gain over greedy.
+      const scores = STRATEGIES.map((_, i) => window.reduce((sum, day) => addScores(sum, day[i]), emptyScore()))
+      const walks = scores.map(s => s.walksFilled)
+      expect(scores.map(s => s.walksTotal)).toEqual([346, 346, 346, 346])
+      if (level === 10) {
+        expect(walks).toEqual([222, 242, 248, 249])
+        expect(Math.min(...walks.slice(1))).toBeGreaterThan(walks[0])
+        expect(walks[3] - walks[2]).toBe(1)
+      }
       const rates = [nearest, ...aware].map((count) => `${(count / 18).toFixed(1)}%`)
       const row = `| ${level} in 100 | ${rates.join(' | ')} |`
       expect(readme).toContain(row)

@@ -7,7 +7,7 @@ import type { Busy, Person, Request } from './types'
 
 export type Strategy = 'together' | 'greedy' | 'oneByOne' | 'askAround'
 export type WorldOptions = PeopleOptions & { seed?: number; requests?: number; startAt?: number; strategy?: Strategy; cancelRate?: number }
-export type NewRequest = Pick<Request, 'kind' | 'title' | 'from' | 'to' | 'topicId' | 'deadline' | 'startAt' | 'duration' | 'stepFree' | 'womenOnly' | 'urgent'>
+export type NewRequest = Pick<Request, 'kind' | 'title' | 'from' | 'to' | 'topicId' | 'deadline' | 'startAt' | 'meetAfter' | 'duration' | 'stepFree' | 'womenOnly' | 'urgent'>
 export type Planned = NewRequest & { at: number; requesterId: number; helperCancels: boolean }
 
 export const DAY_START = 8 * 60 + 30
@@ -34,7 +34,6 @@ export class World {
   private missed = new Map<number, { lesson: Busy; left: Busy | null }>()
   private asked = new Map<number, { helperId: number; replyAt: number }>()
   private nextId = 1
-  private injuryStaged = false
   private trips = new Map<string, number>()
   private ranks = new Map<string, number>()
   private groupWalks = new Map<number, { walk: Busy; shift: number }>()
@@ -97,8 +96,7 @@ export class World {
       const slots = askerSlots(asker, r, now, this.routes)
       if (!slots.length) return Infinity
       let start = Infinity
-      for (const person of this.people) {
-        const helper = this.onDuty(person)
+      for (const helper of this.people) {
         if (!canOffer(helper, r)) continue
         const option = bestOption(this.settled(available(helper)), slots, r, now, this.routes)
         if (option) start = Math.min(start, option.start)
@@ -208,10 +206,6 @@ export class World {
 
   // ---------- the person using the app, as a helper ----------
 
-  private onDuty(p: Person): Person {
-    return p.you && this.helping && !this.job() ? { ...p, onCall: true } : p
-  }
-
   /** Their best way to do this request, or null if it doesn't fit their day. */
   private optionForVolunteer(r: Request): Option | null {
     const p = this.settled(this.people[VOLUNTEER])
@@ -225,8 +219,7 @@ export class World {
 
   private makeOffer(open: Request[]) {
     if (!this.helping || this.offer || this.job()) return
-    for (const request of open) {
-      if (request.urgent) continue
+    for (const request of [...open].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))) {
       const option = request.mine ? null : this.optionForVolunteer(request)
       if (option) { this.offer = { request, option, until: this.now + OFFER_MINUTES }; return }
     }
@@ -272,22 +265,6 @@ export class World {
     if (!on) this.decline()
   }
 
-  /** For the demo: someone playing right now gets hurt, and the person using the app could reach them. */
-  stageInjury(): boolean {
-    if (this.injuryStaged || this.offer || this.job()) return false
-    for (const p of this.people) {
-      const from = this.placeOf(p.id)
-      if (p.id === ME || p.you || !from || !placeById[from].ground || p.busy.some((b) => b.kind === 'job' && b.end > this.now)) continue
-      const r: NewRequest = { kind: 'help', title: injury(from), from, to: 'health', deadline: Math.floor(this.now) + 40, duration: 0, stepFree: true, womenOnly: false, urgent: true }
-      const trial: Request = { ...r, id: -1, requesterId: p.id, postedAt: this.now, status: 'open', excluded: [], rematches: 0, mine: false }
-      if (!this.optionForVolunteer(trial)) continue
-      this.injuryStaged = true
-      this.matchOpen([this.post(r, p.id)])
-      return true
-    }
-    return false
-  }
-
   /** The place someone is at, or null while they are walking or away. */
   placeOf(id: number): PlaceId | null {
     const at = this.positionOf(id, this.now)
@@ -306,15 +283,13 @@ export class World {
     if (!open.length) return
     const now = Math.ceil(this.now)
     const asking = new Set(open.map((r) => r.requesterId))
-    const people = this.people.map((p) => (p.helps || p.teaches.length || asking.has(p.id) ? this.settled(this.onDuty(p)) : p))
+    const people = this.people.map((p) => (p.helps || p.teaches.length || asking.has(p.id) ? this.settled(p) : p))
     const pairs =
       this.strategy === 'together' ? matchTogether(open, people, now, this.routes)
       : this.strategy === 'greedy' ? matchOneByOne(open, people, now, this.routes, 'cost')
       : this.strategy === 'oneByOne' ? matchOneByOne(open, people, now, this.routes)
       : this.askAround(open, now, people)
     for (const pair of pairs) this.confirm(pair)
-    // An immediate injury dispatch takes precedence over an unanswered ordinary offer.
-    if (this.offer && this.job()) this.decline()
   }
 
   private confirm({ request, match }: Pairing) {

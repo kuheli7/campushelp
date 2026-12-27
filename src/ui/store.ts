@@ -15,6 +15,8 @@ export type Tab = (typeof TABS)[number]
 export const SEARCH_MS = 2000
 export type Thanks = { requestId: number; helper: string; text: string }
 export type Preview = { from: PlaceId; to: PlaceId; stepFree: boolean }
+export type Edits = Partial<{ from: PlaceId; to: PlaceId; by: number; topicId: string; womenOnly: boolean }>
+type Draft = { text: string; edits: Edits; walkDraft?: { text: string; edits: Edits } }
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -27,7 +29,10 @@ class Store {
   helpNotice = ''
   private jobId: number | null = null
   private offered: Request | null = null // the last request put to Dev, until it is answered
-  playing = !calm
+  playing = false
+  hasPlayed = false
+  composing = false
+  draft: Draft = { text: '', edits: {} }
   speed: keyof typeof RATE = 'normal'
   view: '3d' | 'flat' = '3d'
   wide = false // show the whole campus instead of following the match
@@ -72,7 +77,7 @@ class Store {
     if (shown !== this.shown) { this.shown = shown; this.emit() }
   }
 
-  /** Notice when Dev's job ends, so the panel can say thank you, or why it went to someone else. */
+  /** Show the result when Dev finishes a job or it goes to someone else. */
   private watchJob() {
     const job = this.world.job()
     const offer = this.world.offer?.request ?? null
@@ -105,15 +110,8 @@ class Store {
 
   startHelping() {
     this.world.setHelping(true)
-    this.playing = true
+    this.playing = this.hasPlayed = true
     this.helpNotice = ''
-    if (this.world.stageInjury()) {
-      const r = this.world.requests.at(-1)!
-      const name = displayName(this.world, r.requesterId, r.match ? [r.match.helperId] : [])
-      this.helpNotice = r.match
-        ? `${name} is hurt. ${displayName(this.world, r.match.helperId, [r.requesterId])} can get there first, at ${clock(r.match.start)}.`
-        : STILL_LOOKING
-    }
     this.watchJob()
     this.emit()
   }
@@ -138,14 +136,15 @@ class Store {
     this.helpNotice = r?.match ? `${this.world.people[r.match.helperId].name.split(' ')[0]} is going instead.` : 'We’re looking for someone else.'
     this.emit()
   }
-  /** Run the day forward until someone needs Dev. */
+  /** Land on the offer minute, preserving pause so accepting uses the times on the card. */
   nextOffer() {
     this.world.setHelping(true)
     this.justHelped = null
     this.helpNotice = ''
-    this.playing = true
     this.speed = 'normal'
-    while (!this.world.offer && !this.world.job() && this.world.now < DAY_END) this.world.advance(1)
+    while (!this.world.offer && !this.world.job() && this.world.now < DAY_END) {
+      this.world.advance(1 - this.world.now % 1)
+    }
     this.watchJob()
     if (!this.world.offer && !this.world.job()) this.helpNotice = 'That was the last request today.'
     this.emit()
@@ -160,6 +159,8 @@ class Store {
 
   ask(r: NewRequest): Request {
     const req = this.world.post(r)
+    this.draft = { text: '', edits: {} }
+    this.composing = false
     this.focusId = req.id
     this.preview = null
     this.takeover = null
@@ -189,7 +190,7 @@ class Store {
   skipTo(minute: number) {
     this.world.advance(Math.max(0, minute - this.world.now))
     this.watchJob()
-    this.playing = true
+    this.playing = this.hasPlayed = true
     this.speed = 'normal'
     this.wide = false
     this.emit()
@@ -227,11 +228,18 @@ class Store {
   recentre() { if (this.place && !this.free) return this.visit(null); this.wide = this.free ? this.wide : !this.wide; this.free = false; this.recentres++; this.emit() }
   recentres = 0
   thank(t: Thanks) { this.thanks = [t, ...this.thanks]; this.emit() }
-  set<K extends 'playing' | 'speed' | 'view' | 'focusId'>(k: K, v: Store[K]) { (this as Store)[k] = v; if (k === 'focusId') { this.wide = false; this.place = null } this.emit() }
+  set<K extends 'playing' | 'speed' | 'view' | 'focusId' | 'composing' | 'draft'>(k: K, v: Store[K]) {
+    (this as Store)[k] = v
+    if (k === 'playing' && v) this.hasPlayed = true
+    if (k === 'focusId') { this.wide = false; this.place = null }
+    this.emit()
+  }
   restart() {
     this.day++
     this.world = new World({ seed: SEED, startAt: START, withVolunteer: true })
-    Object.assign(this, { place: null, watchId: null, justHelped: null, helpNotice: '', jobId: null, offered: null, focusId: null, preview: null, search: null, notice: '', takeover: null, thanks: [], playing: !calm, speed: 'normal', wide: false })
+    this.draft = { text: '', edits: {} }
+    this.composing = this.playing = this.hasPlayed = false
+    Object.assign(this, { place: null, watchId: null, justHelped: null, helpNotice: '', jobId: null, offered: null, focusId: null, preview: null, search: null, notice: '', takeover: null, thanks: [], speed: 'normal', wide: false })
     this.emit()
   }
 }
