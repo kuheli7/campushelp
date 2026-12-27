@@ -73,7 +73,7 @@ export function MobileApp() {
         <strong className="brand">CampusHelp</strong>
         <h1>The phone version</h1>
         <p>This is what students see on their phones. Drag the sheet up or down, and use the tabs at the bottom.</p>
-        <a className="plain" href="/">Open the web version</a>
+        <a className="plain" href={import.meta.env.BASE_URL}>Open the web version</a>
       </aside>
       <div className="phone" ref={screen}>
         <CampusMap />

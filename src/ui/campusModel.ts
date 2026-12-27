@@ -18,7 +18,7 @@ export type Parts = Record<string, { geometry: THREE.BufferGeometry; material: T
 
 /** The trees and students, modelled in Blender by blender/make_assets.py. */
 export async function loadParts(): Promise<Parts> {
-  const gltf = await new GLTFLoader().loadAsync('/models/assets.glb')
+  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/assets.glb`)
   const parts: Parts = {}
   gltf.scene.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
